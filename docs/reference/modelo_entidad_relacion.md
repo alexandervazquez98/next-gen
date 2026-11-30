@@ -6,17 +6,25 @@ Documento tecnico de referencia para las entidades persistidas y los contratos q
 
 ### `Node` / `CI`
 
-| Campo | Tipo | Notas |
-| --- | --- | --- |
-| `id` | `str` | Identificador canonico del CI |
-| `label` | `str` | Nombre visible |
-| `type` | `str` | Categoria base |
-| `status` | `str` | Estado general |
-| `ip` | `str?` | Hostname/IP |
-| `locationName` | `str?` | Sitio legible |
-| `metadata` | `dict?` | Fallback transitorio, no fuente canonica del modal |
-| `owner` | `str?` | Grupo responsable legacy |
-| `brand`, `model`, `serialNumber`, `firmwareVersion` | `str?` | Inventario |
+Solo `id`, `label` y `type` son obligatorios (modelo Pydantic `Node` en `backend/models/core.py`). El "nombre" del CI en la documentacion humana corresponde a la clave API `label`; no existe un campo `name`.
+
+| Campo (clave API) | Tipo | Obligatorio | Notas |
+| --- | --- | --- | --- |
+| `id` | `str` | si | Identificador canonico del CI |
+| `label` | `str` | si | Nombre visible |
+| `type` | `str` | si | Categoria base |
+| `status` | `str?` | no | Estado general (default `"OK"`) |
+| `ip` | `str?` | no | Hostname/IP |
+| `public_ip` | `str?` | no | IPv4/IPv6 valida |
+| `location` | `{lat, long}?` | no | Coordenadas; se guarda como `point` en Neo4j |
+| `location_name` | `str?` | no | Sitio legible |
+| `metadata` | `dict?` | no | Fallback transitorio, no fuente canonica del modal |
+| `owner` | `str?` | no | Grupo responsable legacy |
+| `pollingInterval` | `int?` | no | Segundos (default `60`) |
+| `snmp` | `dict?` | no | Configuracion SNMP |
+| `brand`, `model`, `serialNumber`, `firmwareVersion` | `str?` | no | Inventario |
+
+Referencia completa de la API de CIs y relaciones: [`api-cmdb.md`](api-cmdb.md).
 
 ### `MetricDef`
 
@@ -86,7 +94,9 @@ Documento tecnico de referencia para las entidades persistidas y los contratos q
 | `TRIGGERED_BY` | `Event` | `MetricDef` | Metrica que disparo el evento |
 | `BELONGS_TO` | `CI` | `BusinessService` | Mapeo de negocio |
 | `USES_SLA` | `BusinessService` | `ServiceCatalog` | SLA esperado |
-| `DEPENDS_ON`, `HOSTED_ON`, `CONNECTS_TO` | `CI` | `CI` | Topologia |
+| `CONNECTS_TO`, `DEPENDS_ON`, `HOSTED_ON`, `MANAGES`, `USES`, `PROVIDES` | `CI` | `CI` | Topologia (whitelist de la API) |
+
+La API (`POST /api/links` y endpoints masivos) solo acepta la whitelist `CONNECTS_TO, DEPENDS_ON, HOSTED_ON, MANAGES, USES, PROVIDES` definida en `backend/services/relationship_types.py`. `BELONGS_TO` y `USES_SLA` no estan en la whitelist y se siembran con Cypher.
 
 ## 3. Contratos API relevantes
 

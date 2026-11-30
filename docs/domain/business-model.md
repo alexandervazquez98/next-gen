@@ -95,7 +95,26 @@ La UI no debe inventar datos faltantes desde metadata arbitraria del CI. Solo se
 
 ## Bootstrap manual minimo
 
-Mientras no exista CRUD dedicado, se puede sembrar el contexto con Cypher:
+### CIs y relaciones topologicas: API
+
+Los CIs y sus relaciones topologicas se siembran con la API REST. Las coordenadas geograficas van en `Node.location = {lat, long}`:
+
+```bash
+API=http://localhost:8000/api
+TOKEN=$(curl -s -X POST "$API/auth/token" -d "username=admin&password=<password>" | jq -r .access_token)
+
+curl -X POST "$API/nodes" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"id": "ci-001", "label": "Corp-WAN Edge", "type": "router", "location": {"lat": 40.4168, "long": -3.7038}}'
+
+curl -X POST "$API/links" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"source": "ci-001", "target": "ci-002", "relationship": "CONNECTS_TO"}'
+```
+
+Referencia completa: [`docs/reference/api-cmdb.md`](../reference/api-cmdb.md).
+
+### Servicio de negocio y SLA: Cypher
+
+`BELONGS_TO` y `USES_SLA` no estan en la whitelist de la API, asi que el catalogo de servicios todavia se siembra con Cypher:
 
 ```cypher
 MERGE (ci:CI {id: 'ci-001'})

@@ -297,6 +297,37 @@ Al seleccionar un CI, el panel derecho muestra:
 
 > **Qué hacer si un CI no tiene métricas**: vas a ver un mensaje "No Metrics Configured". Necesitás asignarle métricas desde el MetricsManager (ver sección 6).
 
+### 5.5 Crear un CI
+
+GlobalInventory solo muestra CIs. Para crearlos necesitás el permiso `CI_EDIT` y tenés tres caminos.
+
+**Opción A — Un CI desde la UI**
+
+1. Abrí **Admin** y entrá a la pestaña **INVENTORY**.
+2. Hacé click en **NEW CI**.
+3. Completá al menos **Label** (nombre visible) y **Type** (categoría). El formulario propone un **ID** (`CI-xxxxx`) que podés reemplazar; el resto es opcional.
+4. Guardá.
+
+**Opción B — Carga masiva por Excel**
+
+1. Abrí **Admin** → pestaña **INVENTORY**.
+2. Hacé click en **TEMPLATE** para descargar la plantilla `.xlsx`. La hoja trae las columnas `ID`, `Label`, `NetworkLayer`, `OperationalStatus`, `Brand`, `Model`, `SerialNumber`, `Firmware`, `IP`, `SNMP_Version`, `SNMP_Read`, `SNMP_Write`, `Owner`, `Location` y `Criticality`, más hojas con los owners y layers válidos. Podés agregar `Latitude` y `Longitude` para las coordenadas.
+3. Completá una fila por CI. `Label` es obligatorio; si dejás `ID` vacío, el sistema genera uno (`CI-XXXXXXXX`). La fila de ejemplo ("Sample Router") se ignora.
+4. Hacé click en **IMPORT** y elegí el archivo (máximo 5 MB). Las filas con un `Owner` o `NetworkLayer` inexistente se rechazan; el mensaje de la carga indica cuántos CIs se procesaron y lista hasta 10 filas con error.
+
+**Opción C — API**
+
+`POST /api/nodes` crea o actualiza un CI con el `id` que le pasás:
+
+```bash
+curl -X POST "$API/nodes" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"id": "ci-core-rtr-01", "label": "Core Router 01", "type": "router", "location": {"lat": 40.4168, "long": -3.7038}}'
+```
+
+La carga masiva por API es `POST /api/nodes/upload` (multipart, campo `file`). El contrato completo, con el login y los errores, está en [`docs/reference/api-cmdb.md`](reference/api-cmdb.md).
+
+**Resultado**: el CI queda creado y visible en GlobalInventory.
+
 ---
 
 ## 6. MetricsManager — Gestor de Métricas
@@ -400,10 +431,12 @@ Permite **crear relaciones manuales** entre CIs y **promover métricas a nodos**
 | :--- | :--- |
 | `DEPENDS_ON` | El source depende del target para funcionar. Es el que impulsa el análisis de impacto |
 | `HOSTED_ON` | El source está alojado dentro del target (VM en host, app en servidor) |
-| `CONNECTED_TO` | Conexión de red directa entre dos dispositivos |
+| `CONNECTS_TO` | Conexión de red directa entre dos dispositivos |
 
 3. **Seleccioná los Targets**: podés elegir varios a la vez (multi-select)
 4. Hacé click en **Create X Links**
+
+> Las relaciones se crean vía `POST /api/links` (perm `CI_EDIT`); bulk vía `POST /api/links/mass`. Tipos aceptados por la API: `CONNECTS_TO`, `DEPENDS_ON`, `HOSTED_ON`, `MANAGES`, `USES`, `PROVIDES`. Ver [`docs/reference/api-cmdb.md`](reference/api-cmdb.md).
 
 ### 7.3 Modo METRICS — Promover métricas a nodos
 
