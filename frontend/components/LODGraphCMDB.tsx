@@ -6,11 +6,9 @@
 // every CI node. Per-cluster expansion to detail arrives in PR5 via
 // ``GET /api/graph/detail/{cluster_id}``.
 //
-// This component coexists with the legacy ``GraphCMDB.tsx`` while
-// consumer migration happens in #393. The router (``App.tsx``)
-// routes ``/cmdb`` to this component; ``NetworkVisualizer`` and other
-// consumers keep using the legacy component until their own migration
-// lands.
+// The router (``App.tsx``) routes ``/cmdb`` to this component. The
+// legacy ``GraphCMDB`` and ``NetworkVisualizer`` views were removed in
+// #393; ``/graph/full`` is fetched here only as the overview fallback.
 //
 // Visual design: cluster cards in a responsive grid, each showing
 // the location label, visible-node count, and redaction status. The

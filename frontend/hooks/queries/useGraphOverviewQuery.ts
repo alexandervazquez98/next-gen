@@ -1,12 +1,11 @@
 // frontend/hooks/queries/useGraphOverviewQuery.ts — #392 PR4
 //
-// React Query hook for the LOD overview endpoint. Replaces the
-// initial ``/graph/full`` fetch in ``GraphCMDB`` so the first paint
-// only loads location-cluster aggregates, not every CI node
-// (REQ-1, REQ-OVERVIEW-2).
+// React Query hook for the LOD overview endpoint. It replaced the
+// initial ``/graph/full`` fetch of the legacy CMDB view (removed in
+// #393) so the first paint only loads location-cluster aggregates,
+// not every CI node (REQ-1, REQ-OVERVIEW-2).
 //
-// Mirrors the shape of ``useGraphTopologyQuery`` for drop-in
-// compatibility with the GraphCMDB consumer, but returns
+// Mirrors the shape of ``useGraphTopologyQuery`` but returns
 // ``OverviewResponse`` from the v1.18.0 backend runtime slice.
 
 import { useQuery } from "@tanstack/react-query";
