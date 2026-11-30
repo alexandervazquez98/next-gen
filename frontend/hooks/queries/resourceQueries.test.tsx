@@ -62,6 +62,11 @@ function TopologyProbe() {
   return <span data-testid="fetch-status">{result.fetchStatus}</span>;
 }
 
+function DisabledTopologyProbe() {
+  const result = useGraphTopologyQuery({}, { enabled: false });
+  return <span data-testid="fetch-status">{result.fetchStatus}</span>;
+}
+
 function DetailProbe({ eventId, detailEnabled }: { eventId?: string; detailEnabled?: boolean }) {
   const result = useEventDetailQuery(eventId, detailEnabled);
   return <span data-testid="fetch-status">{result.fetchStatus}</span>;
@@ -285,6 +290,17 @@ describe("resource query hooks", () => {
     });
 
     expect(mockApiGet).not.toHaveBeenCalled();
+  });
+
+  it("#393: does not fetch /graph/full topology when explicitly disabled", async () => {
+    render(<DisabledTopologyProbe />, { wrapper: createQueryWrapper() });
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(mockApiGet).not.toHaveBeenCalled();
+    expect(screen.getByTestId("fetch-status")).toHaveTextContent("idle");
   });
 
   it("does not fetch event detail when explicitly disabled", async () => {

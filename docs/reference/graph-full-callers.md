@@ -19,7 +19,7 @@ Method: on `main`, search `frontend/`, `backend/`, `scripts/`, and `docs/` for
 
 | # | Caller | Mounted? | Load pattern | Decision |
 | --- | --- | --- | --- | --- |
-| 1 | `LODGraphCMDB` background topology query | yes, `/cmdb` | Polls every 30 s while `/cmdb` is open | **Migrate** |
+| 1 | `LODGraphCMDB` background topology query | yes, `/cmdb` | Polled every 30 s while `/cmdb` was open | **Migrated** (fallback only) |
 | 2 | `App.tsx` `exportToPythonAgent` | yes, sidebar action | One request per click | **Exception** |
 | 3 | `NetworkVisualizer` | **no** (only its test imports it) | Would poll every 5 s with raw `fetch` | **Retire** (delete) |
 | 4 | Legacy `GraphCMDB` | **no** (only its test imports it) | Two 30 s topology queries | **Retire** (delete) |
@@ -31,7 +31,15 @@ loaded the most (`NetworkVisualizer`, polling every 5 s) is not mounted anywhere
 
 ## Per-caller detail
 
-### 1. `LODGraphCMDB` background topology — migrate
+### 1. `LODGraphCMDB` background topology — migrated
+
+> **Delivered.** `useGraphTopologyQuery` now takes `{ enabled }`, and `LODGraphCMDB`
+> passes `enabled: Boolean(overviewError)`. While the fallback topology loads it shows
+> "Loading fallback topology…" instead of the "both failed" error. The footer locations
+> catalog counts overview clusters, excluding the `location:__unassigned__` cluster.
+> Tests: `components/__tests__/LODGraphCMDB.test.tsx` (`#393: …` cases) and
+> `hooks/queries/resourceQueries.test.tsx` (`#393: does not fetch /graph/full topology
+> when explicitly disabled`). The notes below describe the state before the migration.
 
 - Source: `frontend/components/LODGraphCMDB.tsx:83` calls `useGraphTopologyQuery({})`.
   That calls `fetchGraphTopology` (`frontend/services/queryResources.ts:256`), and the
@@ -108,8 +116,8 @@ After the follow-up slices:
 
 ## Follow-up slices
 
-1. **Migrate `LODGraphCMDB`** (caller #1): conditional fallback fetch and the location
-   catalog source, with RED tests as described above.
+1. ~~**Migrate `LODGraphCMDB`** (caller #1)~~ — delivered: the fallback fetch is
+   conditional and the location catalog comes from overview clusters.
 2. **Retire dead consumers** (callers #3 and #4): delete `NetworkVisualizer` and
    `GraphCMDB` with their tests, and update the doc comments that mention them.
 
