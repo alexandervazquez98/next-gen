@@ -75,12 +75,18 @@ function ClusterCard({
   );
 }
 
+/** Overview cluster for CIs without a location (``backend/repositories/graph_lod_repo.py``). */
+const UNASSIGNED_CLUSTER_ID = "location:__unassigned__";
+
 const LODGraphCMDB = ({ onClusterClick }: LODGraphCMDBProps) => {
   const { data: overview, isLoading, error: overviewError } = useGraphOverviewQuery();
-  // Topology is still loaded in the background for the location
-  // filter catalog (``allLocations``) and as the fallback path
-  // (PR6). It is NOT the primary render source anymore.
-  const { data: fullData } = useGraphTopologyQuery({});
+  // #393: the full topology (``/graph/full``) is only the fallback
+  // path (PR6). It is fetched solely after the overview fails, so a
+  // healthy ``/cmdb`` view never downloads or polls the full graph.
+  const { data: fullData, isLoading: fallbackLoading } = useGraphTopologyQuery(
+    {},
+    { enabled: Boolean(overviewError) },
+  );
   const { data: categories } = useCategoriesQuery();
   const { data: owners } = useOwnersQuery();
 
@@ -103,21 +109,17 @@ const LODGraphCMDB = ({ onClusterClick }: LODGraphCMDBProps) => {
   }, []);
 
   const clusters = overview?.clusters ?? [];
-  const allLocations = Array.from(
-    new Set(
-      (fullData?.nodes ?? [])
-        .map((n) => n.location_name)
-        .filter((loc): loc is string => Boolean(loc)),
-    ),
-  ).sort();
+  // #393: the overview already holds one cluster per location, so the
+  // locations catalog comes from it instead of the full node list.
+  const locationCount = clusters.filter((c) => c.cluster_id !== UNASSIGNED_CLUSTER_ID).length;
 
-  if (isLoading) {
+  if (isLoading || (overviewError && fallbackLoading)) {
     return (
       <div className="w-full h-full flex items-center justify-center bg-surface-950 grid-bg">
         <div className="flex flex-col items-center gap-4">
           <div className="w-12 h-12 border-4 border-brand-500/20 border-t-brand-500 rounded-full animate-spin" />
           <span className="text-xs font-black text-brand-500 uppercase tracking-widest">
-            Loading LOD overview…
+            {isLoading ? "Loading LOD overview…" : "Loading fallback topology…"}
           </span>
         </div>
       </div>
@@ -254,7 +256,7 @@ const LODGraphCMDB = ({ onClusterClick }: LODGraphCMDBProps) => {
       </div>
 
       <footer className="px-6 py-3 border-t border-white/5 flex items-center justify-between text-[10px] uppercase text-neutral-500">
-        <span>Locations catalog: {allLocations.length} (background topology fetch)</span>
+        <span>Locations catalog: {locationCount}</span>
         <span>
           Categories: {categories?.length ?? 0} · Owners: {owners?.length ?? 0}
         </span>

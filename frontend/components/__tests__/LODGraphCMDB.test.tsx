@@ -66,7 +66,7 @@ vi.mock("../../hooks/queries/useGraphDetailQuery", () => ({
   useGraphDetailQuery: () => mockUseGraphDetailQuery(),
 }));
 vi.mock("../../hooks/queries/useGraphTopologyQuery", () => ({
-  useGraphTopologyQuery: () => mockUseGraphTopologyQuery(),
+  useGraphTopologyQuery: (...args: unknown[]) => mockUseGraphTopologyQuery(...args),
 }));
 
 const createWrapper = () => {
@@ -181,6 +181,61 @@ describe("LODGraphCMDB (#392 PR4)", () => {
         visible_node_count: 50,
       }),
     );
+  });
+
+  it("#393: keeps the /graph/full topology query disabled while the overview succeeds", () => {
+    render(<LODGraphCMDB />, { wrapper: createWrapper() });
+
+    expect(mockUseGraphTopologyQuery).toHaveBeenCalledWith({}, { enabled: false });
+    expect(mockUseGraphTopologyQuery).not.toHaveBeenCalledWith({}, { enabled: true });
+  });
+
+  it("#393: enables the /graph/full topology query only after the overview fails", () => {
+    mockUseGraphOverviewQuery.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      error: new Error("overview endpoint down"),
+    });
+    render(<LODGraphCMDB />, { wrapper: createWrapper() });
+
+    expect(mockUseGraphTopologyQuery).toHaveBeenLastCalledWith({}, { enabled: true });
+  });
+
+  it("#393: shows a loading state while the fallback topology loads after an overview failure", () => {
+    mockUseGraphOverviewQuery.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      error: new Error("overview endpoint down"),
+    });
+    mockUseGraphTopologyQuery.mockReturnValue({ data: undefined, isLoading: true });
+    render(<LODGraphCMDB />, { wrapper: createWrapper() });
+
+    expect(screen.getByText(/Loading fallback topology/i)).toBeInTheDocument();
+    expect(screen.queryByText(/LOD overview unavailable/i)).not.toBeInTheDocument();
+  });
+
+  it("#393: counts the locations catalog from overview clusters, excluding Unassigned", () => {
+    mockUseGraphTopologyQuery.mockReturnValue({ data: undefined, isLoading: false });
+    mockUseGraphOverviewQuery.mockReturnValue({
+      data: {
+        ...overviewSnapshot,
+        clusters: [
+          ...overviewSnapshot.clusters,
+          {
+            cluster_id: "location:__unassigned__",
+            display_label: "Unassigned",
+            visible_node_count: 7,
+            visible_link_count: 0,
+            aggregate_redacted: false,
+            suppression_reason: null,
+          },
+        ],
+      },
+      isLoading: false,
+    });
+    render(<LODGraphCMDB />, { wrapper: createWrapper() });
+
+    expect(screen.getByText(/Locations catalog: 3$/)).toBeInTheDocument();
   });
 
   it("falls back to empty-state when overview has no clusters (hidden-absent parity)", () => {
