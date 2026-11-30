@@ -21,8 +21,8 @@ Method: on `main`, search `frontend/`, `backend/`, `scripts/`, and `docs/` for
 | --- | --- | --- | --- | --- |
 | 1 | `LODGraphCMDB` background topology query | yes, `/cmdb` | Polled every 30 s while `/cmdb` was open | **Migrated** (fallback only) |
 | 2 | `App.tsx` `exportToPythonAgent` | yes, sidebar action | One request per click | **Exception** |
-| 3 | `NetworkVisualizer` | **no** (only its test imports it) | Would poll every 5 s with raw `fetch` | **Retire** (delete) |
-| 4 | Legacy `GraphCMDB` | **no** (only its test imports it) | Two 30 s topology queries | **Retire** (delete) |
+| 3 | `NetworkVisualizer` | **no** (only its test imported it) | Would have polled every 5 s with raw `fetch` | **Retired** (deleted) |
+| 4 | Legacy `GraphCMDB` | **no** (only its test imported it) | Two 30 s topology queries | **Retired** (deleted) |
 | 5 | Cache invalidation in `App.tsx` and `VisualRelationshipEditorPage` | yes | No request of its own; refetches *active* topology queries | Follows #1 |
 
 The only full-graph pressure in production comes from caller #1, a background query
@@ -67,7 +67,11 @@ loaded the most (`NetworkVisualizer`, polling every 5 s) is not mounted anywhere
   on an explicit user action. It never polls.
 - Documented limit: one request per click. No migration needed.
 
-### 3. `NetworkVisualizer` — retire
+### 3. `NetworkVisualizer` — retired
+
+> **Delivered.** The component and its test were deleted. Its only runtime dependency,
+> `react-force-graph-3d`, is now unused; removing it from `package.json` is a separate
+> dependency change.
 
 - Source: `frontend/components/NetworkVisualizer.tsx:19` uses raw `fetch("/api/graph/full")`
   every 5 s through `setInterval`. It bypasses the shared `api` client (so no Bearer
@@ -78,7 +82,10 @@ loaded the most (`NetworkVisualizer`, polling every 5 s) is not mounted anywhere
 - Decision: delete the component and its test in a follow-up PR, rather than migrating
   code nobody renders. Mounting it again would need the LOD contract anyway.
 
-### 4. Legacy `GraphCMDB` — retire
+### 4. Legacy `GraphCMDB` — retired
+
+> **Delivered.** The component, its test, and the `vi.mock` stubs for it in
+> `App.test.tsx` and `App.itsm-route.test.tsx` were deleted.
 
 - Source: `frontend/components/GraphCMDB.tsx:115` and `:121` run two
   `useGraphTopologyQuery` calls (filtered and unfiltered), both polling every 30 s.
@@ -118,8 +125,8 @@ After the follow-up slices:
 
 1. ~~**Migrate `LODGraphCMDB`** (caller #1)~~ — delivered: the fallback fetch is
    conditional and the location catalog comes from overview clusters.
-2. **Retire dead consumers** (callers #3 and #4): delete `NetworkVisualizer` and
-   `GraphCMDB` with their tests, and update the doc comments that mention them.
+2. ~~**Retire dead consumers** (callers #3 and #4)~~ — delivered: `NetworkVisualizer` and
+   `GraphCMDB` were deleted with their tests, and the doc comments that named them were updated.
 
 When both are merged, #393 can close and #214 can be re-evaluated, as its
 `needs-review` comment asks.

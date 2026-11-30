@@ -1,6 +1,6 @@
 /**
  * Utility functions for status color mapping.
- * Used across GraphCMDB, MonitoringConsole, and GlobalInventory.
+ * Used across MonitoringConsole and GlobalInventory.
  */
 
 // Hex Colors for D3 / Canvas / Leaflet / Charts

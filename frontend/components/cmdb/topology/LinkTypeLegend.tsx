@@ -19,7 +19,7 @@ import type { PhysicalLinkStyle, PhysicalLinkType } from "../../../types";
  * monospace.
  *
  * This slice does NOT wire the styles into TopologyViewer /
- * NetworkVisualizer / MonitoringConsole / VisualRelationshipEditor. None
+ * MonitoringConsole / VisualRelationshipEditor. None
  * of those components consume PhysicalLink data today; wiring is a
  * follow-up slice that introduces the data flow.
  */

@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **perf(frontend): `/cmdb` no longer downloads or polls `/api/graph/full` while the LOD overview is healthy (#393)** — `LODGraphCMDB` used to fetch the full topology in the background every 30 s, only to count locations and to keep a fallback ready. The full topology is now requested only after the overview fails, and a "Loading fallback topology…" state replaces the premature "both failed" error while it loads. The footer locations catalog now counts overview clusters (excluding Unassigned). `useGraphTopologyQuery` gains an optional `{ enabled }` argument; its default behavior is unchanged.
+- **chore(frontend): remove the unmounted `GraphCMDB` and `NetworkVisualizer` views (#393)** — Neither component was rendered anywhere: `/cmdb` uses `LODGraphCMDB`, and only their own tests imported them. Deleting them, together with their tests and the `vi.mock` stubs in the App tests, removes about 2,450 lines and the last code that could poll `/api/graph/full` (`NetworkVisualizer` polled every 5 s with raw `fetch`). `react-force-graph-3d` is now unused and can be removed from `package.json` in a separate dependency change.
 
 ### Fixed
 

@@ -51,7 +51,6 @@ vi.mock("../context/AuthContext", () => ({
   useAuth: () => authMock,
 }));
 
-vi.mock("../components/GraphCMDB", () => ({ default: () => <div>Graph CMDB</div> }));
 vi.mock("../components/AIAgentConsole", () => ({ default: () => <div>AI Console</div> }));
 vi.mock("../components/CIEditor", () => ({ default: () => <div>CI Editor</div> }));
 vi.mock("../components/AdminPage", () => ({ default: () => <div>Administration</div> }));

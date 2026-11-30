@@ -16,7 +16,7 @@
  *     ``useCreatePhysicalLink``.
  *
  * This slice does NOT wire styling into TopologyViewer /
- * NetworkVisualizer / VisualRelationshipEditor / MonitoringConsole. None
+ * VisualRelationshipEditor / MonitoringConsole. None
  * of those components consume PhysicalLink data today (verified by scout).
  * The showcase proves the visual contract works against real API data
  * without coupling to legacy renderers.
