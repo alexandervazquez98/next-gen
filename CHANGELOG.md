@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **fix(backend): unsupported relationship types return 400 instead of 500** — `POST`/`DELETE /api/links` and the mass endpoints (`POST`/`DELETE`/`PUT /api/links/mass`) used to answer an unsupported `relationship` with HTTP 500, because the repository's `ValueError` reached the global exception handler. The validator now raises `InvalidRelationshipTypeError` (a `ValueError` subclass, so existing `except ValueError` callers are unaffected), and one handler maps it to `400` with `{"detail": "Invalid relationship type: <value>", "allowed": [...]}`. Bulk creation also rejects the type before its simulation reads the graph, so an invalid type now returns 400 even when the simulation would have reported an unsafe change (previously `200` with `success: false`). Nothing is written in any of these cases.
 - **fix(ci): run required lint checks for CHANGELOG-only pull requests (#557)** — `.github/workflows/lint.yml` now includes `CHANGELOG.md` in both pull-request and push path filters, so release-preparation pull requests that change only the changelog start the required lint workflow instead of leaving its checks unreported. Historical release debt is also consolidated: the duplicate `1.19.7` section is removed and `1.19.5` now precedes `1.19.4` without changing the retained release content. Deterministic regression tests pin the workflow path and changelog ordering contracts.
 
  — 2026-09-07

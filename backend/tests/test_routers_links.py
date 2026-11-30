@@ -586,3 +586,53 @@ class TestGraphFull:
         assert node["type"] == "router"
         # Public IP is a NEW optional field; absence is allowed for legacy CIs.
         assert "public_ip" not in node or node.get("public_ip") in (None, "")
+
+
+# ===========================================================================
+# Unsupported relationship types must be a client error, not a 500.
+# ===========================================================================
+
+_FILTERS = {"source_filter": {"type": "router"}, "target_filter": {"type": "switch"}}
+
+
+class TestUnsupportedRelationshipType:
+    """An unsupported relationship type returns 400 and writes nothing.
+
+    The repository validates the type against
+    ``SUPPORTED_CI_RELATIONSHIP_TYPES`` before opening a Neo4j session.
+    These tests run the real repository so the validation is exercised,
+    and assert that no session was opened.
+    """
+
+    @pytest.mark.parametrize(
+        ("method", "path", "payload"),
+        [
+            ("POST", "/api/links", {"source": "a", "target": "b", "relationship": "FOO"}),
+            ("DELETE", "/api/links", {"source": "a", "target": "b", "relationship": "FOO"}),
+            ("POST", "/api/links/mass", {**_FILTERS, "relationship": "FOO"}),
+            ("DELETE", "/api/links/mass", {**_FILTERS, "relationship": "FOO"}),
+            (
+                "PUT",
+                "/api/links/mass",
+                {**_FILTERS, "old_relationship": "DEPENDS_ON", "new_relationship": "FOO"},
+            ),
+        ],
+    )
+    def test_unsupported_relationship_returns_400_without_persistence(self, method, path, payload):
+        mock_driver = MagicMock()
+        with patch("repositories.topology_repo.get_db", return_value=mock_driver):
+            response = client.request(method, path, json=payload)
+
+        assert response.status_code == 400
+        assert response.json() == {
+            "detail": "Invalid relationship type: FOO",
+            "allowed": [
+                "CONNECTS_TO",
+                "DEPENDS_ON",
+                "HOSTED_ON",
+                "MANAGES",
+                "PROVIDES",
+                "USES",
+            ],
+        }
+        mock_driver.session.assert_not_called()

@@ -265,6 +265,10 @@ from middleware.rate_limit import RateLimitMiddleware  # noqa: E402
 from seed_admin import seed_admin  # noqa: E402
 from seed_categories import seed_categories  # noqa: E402  # feat-489 pre-flight
 from seed_roles import backfill_user_permissions_from_roles, seed_roles  # noqa: E402
+from services.relationship_types import (  # noqa: E402
+    SUPPORTED_CI_RELATIONSHIP_TYPES,
+    InvalidRelationshipTypeError,
+)
 from services.snmp_service import get_collector_status, snmp_collector_loop  # noqa: E402
 
 # Global scheduler instance
@@ -477,6 +481,15 @@ app.include_router(cmdb_proposals.router, prefix="/api")
 app.include_router(graph_lod.router, prefix="/api")
 app.include_router(physical_links.router, prefix="/api")
 app.include_router(physical_link_utilization.router, prefix="/api")
+
+
+@app.exception_handler(InvalidRelationshipTypeError)
+async def invalid_relationship_type_handler(request: Request, exc: InvalidRelationshipTypeError):
+    """Unsupported relationship types are client errors (400), not server errors."""
+    return JSONResponse(
+        status_code=400,
+        content={"detail": str(exc), "allowed": sorted(SUPPORTED_CI_RELATIONSHIP_TYPES)},
+    )
 
 
 @app.exception_handler(Exception)

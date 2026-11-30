@@ -147,12 +147,15 @@ whitelist; seed them with Cypher (see `docs/domain/business-model.md`).
 | Status | When |
 | --- | --- |
 | `207` | `POST /api/nodes/upload` processed the file but some rows failed validation (unknown `Owner` or `NetworkLayer`); body `{"message", "errors"}` lists up to 10 rows |
-| `400` | Invalid `medium`, non-`.xlsx` upload, or `q` shorter than 2 characters |
+| `400` | Invalid `medium`, `relationship` outside the whitelist, non-`.xlsx` upload, or `q` shorter than 2 characters |
 | `401` | Missing or invalid token |
 | `403` | Missing permission, e.g. `Permission denied: CI_EDIT required` |
 | `413` | Upload larger than 5 MB |
 | `422` | Payload fails `Node`/`Link` validation |
-| `500` | `relationship` outside the whitelist: the repository raises `ValueError`, which the global handler returns as `{"detail": ..., "type": "ValueError"}` |
+
+An unsupported `relationship` (on `POST`/`DELETE /api/links` and the mass endpoints)
+returns `400` with `{"detail": "Invalid relationship type: <value>", "allowed": [...]}`
+and writes nothing.
 
 Tunnel relations (`medium` set) must also satisfy the hub rule enforced by
 `validate_tunnel_endpoint_hub` in `backend/services/link_service.py`; a violation is
