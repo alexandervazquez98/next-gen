@@ -4,6 +4,7 @@ from fastapi import HTTPException
 from models.core import Link
 from models.user import User
 from repositories import topology_repo
+from services.relationship_types import validate_ci_relationship_type
 
 # Slice 1 (feat-324): the three allowed tunnel mediums. Anything else is
 # rejected before persistence. Centralized so both the model validator and
@@ -296,6 +297,8 @@ def execute_bulk_links(
     """
     Executes a mass relationship creation after validation.
     """
+    # Reject an unsupported type before the simulation reads the graph.
+    validate_ci_relationship_type(relationship)
     sim = simulate_bulk_links(current_user, source_filter, target_filter)
     if not sim["is_safe"]:
         affected_sources = sim.get("has_existing_relationships", {}).get("source", [])

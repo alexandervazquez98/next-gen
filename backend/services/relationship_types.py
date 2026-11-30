@@ -1,17 +1,20 @@
 """Shared relationship type definitions for CI correlation APIs."""
+
 from __future__ import annotations
 
-from collections.abc import Iterable
 import re
+from collections.abc import Iterable
 
-SUPPORTED_CI_RELATIONSHIP_TYPES = frozenset({
-    "CONNECTS_TO",
-    "DEPENDS_ON",
-    "HOSTED_ON",
-    "MANAGES",
-    "USES",
-    "PROVIDES",
-})
+SUPPORTED_CI_RELATIONSHIP_TYPES = frozenset(
+    {
+        "CONNECTS_TO",
+        "DEPENDS_ON",
+        "HOSTED_ON",
+        "MANAGES",
+        "USES",
+        "PROVIDES",
+    }
+)
 
 SYSTEM_RELATIONSHIP_TYPES = frozenset({"HAS_METRIC"})
 READ_ONLY_GRAPH_RELATIONSHIP_TYPES = frozenset({"RUNS_ON"})
@@ -34,10 +37,22 @@ def validate_legacy_relationship_type(relationship: str) -> str:
     return clean
 
 
+class InvalidRelationshipTypeError(ValueError):
+    """A relationship type outside ``SUPPORTED_CI_RELATIONSHIP_TYPES``.
+
+    Subclasses ``ValueError`` so existing ``except ValueError`` callers keep
+    working; the API maps it to HTTP 400 in ``main.py``.
+    """
+
+    def __init__(self, relationship: str) -> None:
+        self.relationship = relationship
+        super().__init__(f"Invalid relationship type: {relationship}")
+
+
 def validate_ci_relationship_type(relationship: str) -> str:
     clean = normalize_relationship_type(relationship)
     if clean not in SUPPORTED_CI_RELATIONSHIP_TYPES:
-        raise ValueError(f"Invalid relationship type: {relationship}")
+        raise InvalidRelationshipTypeError(relationship)
     return clean
 
 
