@@ -33,6 +33,7 @@ def run_bridge(monkeypatch):
             {"id": "pl-1", "status": "DOWN", "event_id": "evt-1"} if won else None
         )
         repo.recover_from_polling_down.return_value = won
+        repo.set_derived_status.return_value = won
         monkeypatch.setattr(bridge, "get_physical_link_repo", lambda driver=None: repo)
         monkeypatch.setattr(bridge.metric_repo, "get_metric_window", lambda *_args: [])
         monkeypatch.setattr(bridge.metric_repo, "get_latest_sample_time", lambda *_args: None)
@@ -46,14 +47,14 @@ def test_observed_up_to_down_uses_the_atomic_transition(run_bridge):
     repo, stats = run_bridge("UP", "DOWN")
 
     repo.transition_to_down.assert_called_once_with("pl-1")
-    repo.update_status.assert_not_called()
+    repo.set_derived_status.assert_not_called()
     assert (stats["status_changes"], stats["errors"]) == (1, 0)
 
 
 def test_transition_lost_to_another_run_is_not_counted_or_overwritten(run_bridge):
     repo, stats = run_bridge("UP", "DOWN", won=False)
 
-    repo.update_status.assert_not_called()
+    repo.set_derived_status.assert_not_called()
     assert (stats["status_changes"], stats["errors"]) == (0, 0)
 
 
@@ -64,7 +65,7 @@ def test_rollout_flag_off_keeps_the_plain_status_write(run_bridge, monkeypatch):
     repo, stats = run_bridge("UP", "DOWN")
 
     repo.transition_to_down.assert_not_called()
-    repo.update_status.assert_called_once_with("pl-1", "DOWN", down_by_polling=True)
+    repo.set_derived_status.assert_called_once_with("pl-1", "DOWN", expected_status="UP")
     assert stats["status_changes"] == 1
 
 
@@ -76,7 +77,7 @@ def test_other_changes_never_write_a_down_event(run_bridge, current, derived):
     repo, _ = run_bridge(current, derived)
 
     repo.transition_to_down.assert_not_called()
-    repo.update_status.assert_called_once_with("pl-1", derived, down_by_polling=derived == "DOWN")
+    repo.set_derived_status.assert_called_once_with("pl-1", derived, expected_status=current)
 
 
 @pytest.mark.parametrize(
@@ -118,14 +119,14 @@ def test_polling_down_link_recovers_to_up(run_bridge):
     repo, stats = run_bridge("DOWN", "UP")
 
     repo.recover_from_polling_down.assert_called_once_with("pl-1")
-    repo.update_status.assert_not_called()
+    repo.set_derived_status.assert_not_called()
     assert stats["status_changes"] == 1
 
 
 def test_operator_down_written_meanwhile_is_not_counted_as_recovery(run_bridge):
     repo, stats = run_bridge("DOWN", "UP", won=False)
 
-    repo.update_status.assert_not_called()
+    repo.set_derived_status.assert_not_called()
     assert stats["status_changes"] == 0
 
 
@@ -134,7 +135,7 @@ def test_polling_down_link_stays_down_without_fresh_samples(run_bridge, derived)
     repo, stats = run_bridge("DOWN", derived)
 
     repo.recover_from_polling_down.assert_not_called()
-    repo.update_status.assert_not_called()
+    repo.set_derived_status.assert_not_called()
     assert stats["status_changes"] == 0
 
 
@@ -165,8 +166,8 @@ def test_operator_status_write_clears_the_polling_mark(mock_neo4j_driver):
         mock_neo4j_driver, lambda repo: repo.update_status("pl-1", "DOWN")
     )
 
-    assert "pl.down_by_polling = CASE WHEN $down_by_polling THEN true ELSE null END" in query
-    assert params["down_by_polling"] is False
+    assert "SET pl.status = $status, pl.down_by_polling = null RETURN" in query
+    assert params == {"link_id": "pl-1", "status": "DOWN"}
 
 
 def test_bridge_selects_only_down_links_it_marked_itself(mock_neo4j_driver):

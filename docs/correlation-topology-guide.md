@@ -190,6 +190,7 @@ A traversal that matches `(:CI)-[:CONNECTED_VIA]->(:CI)` without the `:PhysicalL
 - The existing event-pruner closes `RECOVERED` events that are not acknowledged. It does **not** close `OPEN` events, so as it stands today it does not close an OPEN `physical_link_down` Event.
 - **PR2c2 extends the existing event-pruner** so that it also closes an **OPEN, unacknowledged** `physical_link_down` Event once the Event's age exceeds `EVENT_PRUNE_STALE_AFTER_SECONDS` (existing default **3600** seconds).
 - The pruner records `status = CLOSED`, `closed_at`, and `closed_by = system-prune` (or the configured pruner actor) — the same audit fields the existing prune path writes.
+- The Event MUST NOT be selected as the root cause of another CI. Its host, endpoint A, may be healthy, so a dependent of endpoint A that fails would otherwise have no Event of its own, even after the link recovered.
 - A later PhysicalLink `UP` MUST NOT auto-recover or pre-emptively close the Event. Link recovery and Event lifecycle stay independent: the pruner's stale-event policy (or an explicit operator action) is the only path that closes the Event.
 
 ## Decision record (issue #539)

@@ -312,14 +312,11 @@ class PhysicalLinkRepo:
 
     # ── update_status ───────────────────────────────────────────────────────
 
-    def update_status(
-        self, link_id: str, status: str, *, down_by_polling: bool = False
-    ) -> dict[str, Any] | None:
+    def update_status(self, link_id: str, status: str) -> dict[str, Any] | None:
         """Set the ``status`` field on the matching PhysicalLink row.
 
-        ``down_by_polling`` marks a ``DOWN`` the polling bridge derived, so the
-        bridge may later recover it. Any other write clears the mark, which
-        keeps an operator's ``DOWN`` under the operator's control.
+        This is the operator's write. It clears ``down_by_polling``, so the
+        polling bridge never recovers a ``DOWN`` the operator set.
 
         Returns the refreshed row, or ``None`` when the id is unknown so the
         service layer can map that to HTTP 404.
@@ -328,7 +325,7 @@ class PhysicalLinkRepo:
         MATCH (pl:PhysicalLink)
         WHERE pl.id = $link_id
         SET pl.status = $status,
-            pl.down_by_polling = CASE WHEN $down_by_polling THEN true ELSE null END
+            pl.down_by_polling = null
         RETURN
             pl.id AS id,
             pl.type AS type,
@@ -337,10 +334,41 @@ class PhysicalLinkRepo:
             pl.capacity_gbps AS capacity_gbps,
             pl.install_date AS install_date
         """
-        params = {"link_id": link_id, "status": status, "down_by_polling": down_by_polling}
+        params = {"link_id": link_id, "status": status}
         result = self._run(query, **params)
         row = result.single() if hasattr(result, "single") else result
         return self._record(row)
+
+    # ── set_derived_status (feat-539 / T10) ─────────────────────────────────
+
+    def set_derived_status(self, link_id: str, status: str, *, expected_status: str) -> bool:
+        """Write a status the bridge derived, if the link is still as it read it.
+
+        The bridge reads the links once and then spends time on samples, so an
+        operator may change a link in between. The write lock is taken before
+        the check, as in ``transition_to_down``; the operator's status wins.
+
+        A derived ``DOWN`` is marked ``down_by_polling`` so the bridge may later
+        recover it. Returns ``False`` when nothing was written.
+        """
+        query = """
+        MATCH (pl:PhysicalLink {id: $link_id})
+        SET pl._transition_lock = true
+        REMOVE pl._transition_lock
+        WITH pl
+        WHERE pl.status = $expected_status
+        SET pl.status = $status,
+            pl.down_by_polling = CASE WHEN $down_by_polling THEN true ELSE null END
+        RETURN pl.id AS id
+        """
+        result = self._run(
+            query,
+            link_id=link_id,
+            expected_status=expected_status,
+            status=status,
+            down_by_polling=status == "DOWN",
+        )
+        return result.single() is not None
 
     # ── transition_to_down (feat-539 / T6) ──────────────────────────────────
 
