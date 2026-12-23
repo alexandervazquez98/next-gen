@@ -13,6 +13,7 @@ from models.core import Node
 from polling.icmp_measurements import ICMP_JITTER_METRIC_ID, ICMP_LATENCY_METRIC_ID
 from services.correlation_propagation_contract import (
     MANAGES_USES_PROVIDES_RELATIONSHIP_TYPES,
+    PHYSICAL_LINK_DOWN_EVENT_TYPE,
     propagating_physical_link_statuses,
     should_default_propagate_manages_uses_provides,
 )
@@ -99,9 +100,15 @@ def _without_tunnels(relationships: str) -> str:
     )
 
 
-def correlation_traversal_params() -> dict[str, list[str]]:
-    """Return the parameters every rendered correlation traversal needs."""
+def correlation_traversal_params() -> dict[str, Any]:
+    """Return the parameters every rendered correlation traversal needs.
+
+    ``link_down_event_type`` keeps a link outage Event from becoming a parent:
+    its host CI may be healthy, so it would hide real failures of that CI's
+    dependents.
+    """
     return {
+        "link_down_event_type": PHYSICAL_LINK_DOWN_EVENT_TYPE,
         "propagating_link_statuses": propagating_physical_link_statuses(),
         "tunnel_media": sorted(TUNNEL_MEDIA),
     }
@@ -1070,6 +1077,7 @@ def find_open_parent_event(ci_id: str, max_depth: int = 3) -> dict[str, Any] | N
     MATCH (parent)-[:HAS_EVENT]->(pe:Event)
     WHERE pe.status IN ['OPEN', 'ACK']
       AND coalesce(pe.correlation_type, 'ROOT') = 'ROOT'
+      AND coalesce(pe.event_type, '') <> $link_down_event_type
     RETURN pe.id AS parent_event_id,
            pe.ci_id AS parent_ci_id,
            pe.correlation_type AS correlation_type,
@@ -1144,6 +1152,7 @@ def build_open_parent_index(
         MATCH (parent)-[:HAS_EVENT]->(pe:Event)
         WHERE pe.status IN ['OPEN', 'ACK']
           AND coalesce(pe.correlation_type, 'ROOT') = 'ROOT'
+          AND coalesce(pe.event_type, '') <> $link_down_event_type
         WITH pair, pe, link_id, link_status
         ORDER BY pair.ci_id, pair.metric_id,
                  CASE pe.severity WHEN 'CRITICAL' THEN 1 WHEN 'WARNING' THEN 2 ELSE 3 END ASC,
