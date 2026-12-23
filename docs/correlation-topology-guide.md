@@ -205,6 +205,16 @@ This record captures the implementation-blocking decisions for the chained PRs t
 7. **Rollout, observability, rollback.** Per-slice feature flag, default off. The PhysicalLink chain ships behind `FEATURE_CMDB_CORRELATION_PHYSICAL_LINK_PROPAGATION_ENABLED=false`; flip to `true` only after the whole reconciled chain (PR2a1 → PR2c2) lands and CI is green. The standard `gentle-ai-chained-pr` review pattern applies.
 8. **Unchanged constraints across the chain.** `backend/services/relationship_types.py:7-13` (`SUPPORTED_CI_RELATIONSHIP_TYPES`) stays at its 6 CI relationship types — only the traversal changes. Default and maximum traversal depth stays 3. No new `UserPermission` enum values are introduced. ROOT vs PROPAGATED semantics are unchanged; only the set of traversed relationships and the gates change.
 
+## Before enabling MANAGES / USES / PROVIDES
+
+`FEATURE_CMDB_CORRELATION_MANAGES_USES_PROVIDES_ENABLED` is off by default. These relationships often run against a `DEPENDS_ON` edge: a controller `MANAGES` an access point that `DEPENDS_ON` the controller. That cycle has three effects to check on the real topology first:
+
+- **Siblings can be blamed for each other.** The walk goes from one access point to the controller and on to another access point. If only the second one has an open event, the first one is attributed to it. The controller is attributed to its access point in the same way.
+- **Two CIs in a cycle that fail in the same polling cycle both start as `ROOT`.** No event is lost, but neither explains the other until the next cycle.
+- **Cost grows with the size of the star.** With every access point failing, resolving the parents of one cycle on a test Neo4j 5.15 took about 0.45 s for 100 access points with the flag on or off. For 300 it took 0.46 s with the flag off and 1.9 s with it on.
+
+A CI is never selected as its own root cause while the flag is on. With the flag off, a pure `DEPENDS_ON` cycle can still select the CI itself, as it did before #539.
+
 ## Next step
 
 Issue #539 ships as a chained series of reviewable slices:

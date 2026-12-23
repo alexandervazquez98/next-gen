@@ -351,6 +351,7 @@ class EventPruneSettings(BaseModel):
 # can ``from config import MetricRetentionSettings`` — mirroring how
 # ``EventPruneSettings`` is the canonical entry point for prune settings.
 from services.correlation_propagation_contract import (  # noqa: E402, F401
+    FEATURE_FLAG_MANAGES_USES_PROVIDES_CORRELATION,
     FEATURE_FLAG_PHYSICAL_LINK_CORRELATION,
 )
 from services.retention_service import MetricRetentionSettings  # noqa: E402, F401
@@ -541,6 +542,11 @@ class PollingPipelineSettings(BaseModel):
     # code redeploy required.
     enable_physical_link_correlation: bool = False
 
+    # The #539 MANAGES / USES / PROVIDES correlation traversal. When false, the
+    # traversal walks only DEPENDS_ON, HOSTED_ON and CONNECTS_TO, exactly as
+    # before. Independent of the PhysicalLink flag above.
+    enable_manages_uses_provides_correlation: bool = False
+
     target_cycle_seconds: int = Field(default=900, ge=1)
     worker_count: int = Field(default=8, ge=1)
     db_writer_count: int = Field(default=1, ge=1)
@@ -572,6 +578,9 @@ class PollingPipelineSettings(BaseModel):
             enable_topology_rca=_env_bool("ENABLE_TOPOLOGY_RCA", default=True),
             enable_physical_link_correlation=_env_bool(
                 FEATURE_FLAG_PHYSICAL_LINK_CORRELATION, default=False
+            ),
+            enable_manages_uses_provides_correlation=_env_bool(
+                FEATURE_FLAG_MANAGES_USES_PROVIDES_CORRELATION, default=False
             ),
             target_cycle_seconds=int(os.getenv("POLLING_TARGET_CYCLE_SECONDS", "900")),
             worker_count=int(os.getenv("POLLING_WORKERS", "8")),

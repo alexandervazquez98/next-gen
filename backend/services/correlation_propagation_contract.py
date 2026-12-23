@@ -110,6 +110,9 @@ RelationshipPropagationDefault = Literal[
     "configurable_global",
 ]
 
+#: The relationship types decision 4 adds to the correlation traversal.
+MANAGES_USES_PROVIDES_RELATIONSHIP_TYPES: Final = ("MANAGES", "USES", "PROVIDES")
+
 # ---------------------------------------------------------------------------
 # PhysicalLink status gate (feat-539 / T3)
 # ---------------------------------------------------------------------------

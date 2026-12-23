@@ -142,18 +142,21 @@ Completes REQ-CORR-PROP-11 and REQ-CORR-PROP-13. Out of scope for PR1 and for th
 - [x] 9.9 Implement: wire `FEATURE_CMDB_CORRELATION_PHYSICAL_LINK_PROPAGATION_ENABLED` default off; flip to `true` only after the whole chain lands and CI is green
 - [ ] 9.10 GREEN: focused tests; full backend suite green; PR1 contract tests still green
 
-## Phase 10: PR3 (deferred — chained follow-up)
+## Phase 10: PR3 (chained follow-up)
+
+The tests live in `backend/tests/test_correlation_manages_uses_provides.py`.
 
 PR3 implements REQ-CORR-PROP-4 (the MANAGES / USES / PROVIDES default-propagate decision). Out of scope for PR1.
 
-- [ ] 10.1 RED test in `backend/tests/test_event_correlation.py`: `find_open_parent_event` walks `:MANAGES` and finds the parent's event
-- [ ] 10.2 RED test: same setup for `:USES`
-- [ ] 10.3 RED test: same setup for `:PROVIDES`
-- [ ] 10.4 RED test: `build_open_parent_index` and `build_cycle_parent_index` extend correctly with the 3 new types
-- [ ] 10.5 RED test: depth-3 boundary still holds with the 3 new types in the traversal
-- [ ] 10.6 Implement: extend the four Cypher traversal functions to include `MANAGES | USES | PROVIDES` (no per-CI gate, no per-metric gate — the locked decision is `all_propagate`; the slice's own rollout flag still applies)
-- [ ] 10.7 Wire `FEATURE_CMDB_CORRELATION_MANAGES_USES_PROVIDES_ENABLED` default off; flip to `true` after PR3 lands
-- [ ] 10.8 GREEN tests; full backend suite green; PR1 + PR2 contract tests still green
+- [x] 10.1 RED test in `backend/tests/test_event_correlation.py`: `find_open_parent_event` walks `:MANAGES` and finds the parent's event
+- [x] 10.2 RED test: same setup for `:USES`
+- [x] 10.3 RED test: same setup for `:PROVIDES`
+- [x] 10.4 RED test: `build_open_parent_index` and `build_cycle_parent_index` extend correctly with the 3 new types
+- [x] 10.5 RED test: depth-3 boundary still holds with the 3 new types in the traversal
+- [x] 10.6 Implement: extend the four Cypher traversal functions to include `MANAGES | USES | PROVIDES` (no per-CI gate, no per-metric gate — the locked decision is `all_propagate`; the slice's own rollout flag still applies)
+- [x] 10.7 Wire `FEATURE_CMDB_CORRELATION_MANAGES_USES_PROVIDES_ENABLED` default off
+- [ ] 10.9 Flip the flag to `true` after PR3 lands and the open points in `docs/correlation-topology-guide.md` are settled
+- [x] 10.8 GREEN tests; full backend suite green; PR1 + PR2 contract tests still green
 
 ## Phase 11: PR4 (deferred — chained follow-up)
 
