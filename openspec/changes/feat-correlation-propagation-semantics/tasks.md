@@ -119,13 +119,13 @@ Completes REQ-CORR-PROP-1 across both engines. Out of scope for PR1 and for the 
 
 Implements REQ-CORR-PROP-3 and the host half of REQ-CORR-PROP-11. Out of scope for PR1 and for the T1 documentation reconciliation.
 
-- [ ] 8.1 RED test: an observed UP→DOWN transition creates exactly one `physical_link_down` Event with `severity = CRITICAL` and `status = OPEN`
-- [ ] 8.2 RED test: the Event's `root_cause_ci_id` = `PhysicalLink.id` (not a CI id)
-- [ ] 8.3 RED test: the Event's `affected_ci_ids` contains both endpoints
-- [ ] 8.4 RED test: the Event is hosted by endpoint A only — `ci_id = endpoint_a` and a single `HAS_EVENT` relationship targeting endpoint A
-- [ ] 8.5 RED test: concurrent bridge runs create at most one Event for the same transition
-- [ ] 8.6 Implement: atomic UP→DOWN transition plus the descendant Event write
-- [ ] 8.7 GREEN: focused tests; full backend suite green; PR1 contract tests still green
+- [x] 8.1 RED test: an observed UP→DOWN transition creates exactly one `physical_link_down` Event with `severity = CRITICAL` and `status = OPEN`
+- [x] 8.2 RED test: the Event's `root_cause_ci_id` = `PhysicalLink.id` (not a CI id)
+- [x] 8.3 RED test: the Event's `affected_ci_ids` contains both endpoints
+- [x] 8.4 RED test: the Event is hosted by endpoint A only — `ci_id = endpoint_a` and a single `HAS_EVENT` relationship targeting endpoint A
+- [x] 8.5 RED test: concurrent bridge runs create at most one Event for the same transition (the committed test pins the lock-before-check order; the concurrent race itself is a live Neo4j 5.15 proof, because CI has no Neo4j service)
+- [x] 8.6 Implement: atomic UP→DOWN transition plus the descendant Event write
+- [x] 8.7 GREEN: focused tests; full backend suite green; PR1 contract tests still green
 
 ## Phase 9: PR2c2 — bridge wiring, event-pruner extension, rollout flag (S3, S4, S5, S8)
 
