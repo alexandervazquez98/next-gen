@@ -11,7 +11,11 @@ from config import get_icmp_settings, get_polling_pipeline_settings
 from database import get_db
 from models.core import Node
 from polling.icmp_measurements import ICMP_JITTER_METRIC_ID, ICMP_LATENCY_METRIC_ID
-from services.correlation_propagation_contract import propagating_physical_link_statuses
+from services.correlation_propagation_contract import (
+    MANAGES_USES_PROVIDES_RELATIONSHIP_TYPES,
+    propagating_physical_link_statuses,
+    should_default_propagate_manages_uses_provides,
+)
 from services.tunnel_health import (
     TUNNEL_MEDIA,
     IcmpReason,
@@ -54,9 +58,11 @@ _PHYSICAL_LINK_RELATIONSHIP_TYPE = "CONNECTED_VIA"
 # variant list, so the three traversals cannot drift apart.
 
 #: Relationship types walked by the pure-CI part of the correlation
-#: traversal. This is the pre-#539 traversal vocabulary (3 of the 6 supported
-#: CI relationship types) and is deliberately NOT the public
+#: traversal by default. This is the pre-#539 traversal vocabulary (3 of the 6
+#: supported CI relationship types) and is deliberately NOT the public
 #: ``SUPPORTED_CI_RELATIONSHIP_TYPES`` whitelist, which stays untouched.
+#: ``correlation_ci_relationship_types`` adds MANAGES, USES and PROVIDES when
+#: their rollout flag is on.
 CORRELATION_CI_RELATIONSHIP_TYPES: tuple[str, ...] = (
     "DEPENDS_ON",
     "HOSTED_ON",
@@ -65,6 +71,22 @@ CORRELATION_CI_RELATIONSHIP_TYPES: tuple[str, ...] = (
 
 #: Logical depth budget of the correlation traversal (unchanged by #539).
 CORRELATION_MAX_DEPTH: int = 3
+
+
+def _manages_uses_provides_enabled() -> bool:
+    """Return True when the #539 MANAGES / USES / PROVIDES rollout flag is on."""
+    return (
+        should_default_propagate_manages_uses_provides()
+        and get_polling_pipeline_settings().enable_manages_uses_provides_correlation
+    )
+
+
+def correlation_ci_relationship_types() -> tuple[str, ...]:
+    """Return the CI relationship types the correlation traversal walks now."""
+    if _manages_uses_provides_enabled():
+        return CORRELATION_CI_RELATIONSHIP_TYPES + MANAGES_USES_PROVIDES_RELATIONSHIP_TYPES
+    return CORRELATION_CI_RELATIONSHIP_TYPES
+
 
 _CORRELATION_CI_HOP = "ci"
 _CORRELATION_LINK_HOP = "link"
@@ -114,7 +136,7 @@ def correlation_path_variants(
     (``link_id`` / ``link_status``) stays unambiguous.
     """
     depth = max(1, int(max_depth))
-    ci_rel = "|".join(CORRELATION_CI_RELATIONSHIP_TYPES)
+    ci_rel = "|".join(correlation_ci_relationship_types())
     link_rel = _PHYSICAL_LINK_RELATIONSHIP_TYPE
 
     variants: list[CorrelationPathVariant] = [
@@ -181,14 +203,21 @@ def _correlation_parent_branches(max_depth: int = CORRELATION_MAX_DEPTH) -> str:
     Every branch returns ``(parent, link_id, link_status)``. The pure-CI
     branch returns ``null`` link metadata; a crossing branch returns the
     PhysicalLink id and the status read in the SAME statement.
+
+    MANAGES / USES / PROVIDES often run against a DEPENDS_ON edge (a controller
+    manages the access point that depends on it). That cycle leads back to the
+    starting CI, so with those types enabled the CI itself is excluded: it must
+    never become its own root cause.
     """
+    not_itself = "parent <> ci" if _manages_uses_provides_enabled() else ""
     blocks: list[str] = []
     for variant in correlation_path_variants(max_depth):
         if variant.link_position is None:
             blocks.append(
                 "    WITH ci\n"
                 f"    MATCH {variant.pattern}\n"
-                "    RETURN parent, null AS link_id, null AS link_status"
+                + (f"    WHERE {not_itself}\n" if not_itself else "")
+                + "    RETURN parent, null AS link_id, null AS link_status"
             )
         else:
             if not _physical_link_correlation_enabled():
@@ -196,8 +225,9 @@ def _correlation_parent_branches(max_depth: int = CORRELATION_MAX_DEPTH) -> str:
             blocks.append(
                 "    WITH ci\n"
                 f"    MATCH {variant.pattern}\n"
-                "    WHERE pl.status IN $propagating_link_statuses\n"
-                "    RETURN parent, pl.id AS link_id, pl.status AS link_status"
+                "    WHERE pl.status IN $propagating_link_statuses"
+                + (f" AND {not_itself}\n" if not_itself else "\n")
+                + "    RETURN parent, pl.id AS link_id, pl.status AS link_status"
             )
     return "\n    UNION\n".join(blocks)
 
