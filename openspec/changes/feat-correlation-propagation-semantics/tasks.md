@@ -158,18 +158,21 @@ PR3 implements REQ-CORR-PROP-4 (the MANAGES / USES / PROVIDES default-propagate 
 - [ ] 10.9 Flip the flag to `true` after PR3 lands and the open points in `docs/correlation-topology-guide.md` are settled
 - [x] 10.8 GREEN tests; full backend suite green; PR1 + PR2 contract tests still green
 
-## Phase 11: PR4 (deferred — chained follow-up)
+## Phase 11: PR4 (chained follow-up)
+
+The tests live in `backend/tests/test_correlation_connects_to_medium.py`.
 
 PR4 implements the `:CONNECTS_TO` `medium` predicate. Out of scope for PR1.
 
-- [ ] 11.1 RED test in `backend/tests/test_event_correlation.py`: `:CONNECTS_TO` with `medium = "vpn"` does NOT propagate
-- [ ] 11.2 RED test: same setup for `medium = "sd_wan"`
-- [ ] 11.3 RED test: same setup for `medium = "satellite"`
-- [ ] 11.4 RED test: `:CONNECTS_TO` with `medium = "ethernet"` DOES propagate
-- [ ] 11.5 RED test: `:CONNECTS_TO` with `medium = null` DOES propagate (pre-#539 behavior preserved for unset values)
-- [ ] 11.6 Implement: add `medium` predicate to the four Cypher traversal functions
-- [ ] 11.7 Wire `FEATURE_CMDB_CORRELATION_CONNECTS_TO_MEDIUM_FILTER_ENABLED` default off; flip to `true` after PR4 lands
-- [ ] 11.8 GREEN tests; full backend suite green; PR1 + PR2 + PR3 contract tests still green
+- [x] 11.1 RED test in `backend/tests/test_event_correlation.py`: `:CONNECTS_TO` with `medium = "vpn"` does NOT propagate
+- [x] 11.2 RED test: same setup for `medium = "sd_wan"`
+- [x] 11.3 RED test: same setup for `medium = "satellite"`
+- [x] 11.4 RED test: `:CONNECTS_TO` with `medium = "ethernet"` DOES propagate
+- [x] 11.5 RED test: `:CONNECTS_TO` with `medium = null` DOES propagate (pre-#539 behavior preserved for unset values)
+- [x] 11.6 Implement: add `medium` predicate to the four Cypher traversal functions
+- [x] 11.7 Wire `FEATURE_CMDB_CORRELATION_CONNECTS_TO_MEDIUM_FILTER_ENABLED` default off
+- [ ] 11.9 Flip the flag to `true` after PR4 lands
+- [x] 11.8 GREEN tests; full backend suite green; PR1 + PR2 + PR3 contract tests still green
 
 ## Critical sequencing
 
