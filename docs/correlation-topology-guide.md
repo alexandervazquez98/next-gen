@@ -215,6 +215,16 @@ This record captures the implementation-blocking decisions for the chained PRs t
 
 A CI is never selected as its own root cause while the flag is on. With the flag off, a pure `DEPENDS_ON` cycle can still select the CI itself, as it did before #539.
 
+## CONNECTS_TO medium filter
+
+`FEATURE_CMDB_CORRELATION_CONNECTS_TO_MEDIUM_FILTER_ENABLED` is off by default. When it is on:
+
+- A `CONNECTS_TO` relationship with `medium` set to `vpn`, `sd_wan` or `satellite` stops propagation, wherever it sits in the path.
+- A `CONNECTS_TO` with no `medium`, or with any other value, propagates as before.
+- `medium` on any other relationship type is ignored. If a tunnel is also causal, add an explicit `DEPENDS_ON` between the same CIs.
+
+There is no per-relationship override. The issue mentions an optional `relationship_propagates: true` for tunnels, but no API writes that property, so it is not implemented.
+
 ## Next step
 
 Issue #539 ships as a chained series of reviewable slices:

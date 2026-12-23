@@ -351,6 +351,7 @@ class EventPruneSettings(BaseModel):
 # can ``from config import MetricRetentionSettings`` — mirroring how
 # ``EventPruneSettings`` is the canonical entry point for prune settings.
 from services.correlation_propagation_contract import (  # noqa: E402, F401
+    FEATURE_FLAG_CONNECTS_TO_MEDIUM_FILTER,
     FEATURE_FLAG_MANAGES_USES_PROVIDES_CORRELATION,
     FEATURE_FLAG_PHYSICAL_LINK_CORRELATION,
 )
@@ -547,6 +548,11 @@ class PollingPipelineSettings(BaseModel):
     # before. Independent of the PhysicalLink flag above.
     enable_manages_uses_provides_correlation: bool = False
 
+    # The #539 CONNECTS_TO medium filter. When true, the correlation traversal
+    # skips CONNECTS_TO relationships that are tunnels (vpn, sd_wan,
+    # satellite). When false, every CONNECTS_TO propagates, as before.
+    enable_connects_to_medium_filter: bool = False
+
     target_cycle_seconds: int = Field(default=900, ge=1)
     worker_count: int = Field(default=8, ge=1)
     db_writer_count: int = Field(default=1, ge=1)
@@ -581,6 +587,9 @@ class PollingPipelineSettings(BaseModel):
             ),
             enable_manages_uses_provides_correlation=_env_bool(
                 FEATURE_FLAG_MANAGES_USES_PROVIDES_CORRELATION, default=False
+            ),
+            enable_connects_to_medium_filter=_env_bool(
+                FEATURE_FLAG_CONNECTS_TO_MEDIUM_FILTER, default=False
             ),
             target_cycle_seconds=int(os.getenv("POLLING_TARGET_CYCLE_SECONDS", "900")),
             worker_count=int(os.getenv("POLLING_WORKERS", "8")),

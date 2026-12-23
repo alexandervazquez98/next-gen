@@ -88,8 +88,28 @@ def correlation_ci_relationship_types() -> tuple[str, ...]:
     return CORRELATION_CI_RELATIONSHIP_TYPES
 
 
+def _without_tunnels(relationships: str) -> str:
+    """Render the predicate that rejects a path crossing a tunnel CONNECTS_TO.
+
+    An unset ``medium`` is a legacy non-tunnel link and keeps propagating.
+    """
+    return (
+        f"none(rel IN {relationships} WHERE type(rel) = 'CONNECTS_TO' "
+        "AND coalesce(rel.medium, '') IN $tunnel_media)"
+    )
+
+
+def correlation_traversal_params() -> dict[str, list[str]]:
+    """Return the parameters every rendered correlation traversal needs."""
+    return {
+        "propagating_link_statuses": propagating_physical_link_statuses(),
+        "tunnel_media": sorted(TUNNEL_MEDIA),
+    }
+
+
 _CORRELATION_CI_HOP = "ci"
 _CORRELATION_LINK_HOP = "link"
+_LINK_STATUS_GATE = "pl.status IN $propagating_link_statuses"
 
 
 @dataclass(frozen=True)
@@ -108,6 +128,8 @@ class CorrelationPathVariant:
         pattern: the rendered Cypher pattern of the variant.
         ci_variables: the CI node variables of ``pattern``, in traversal
             order (``ci`` first, ``parent`` last).
+        medium_predicate: the tunnel filter over the CI hops of ``pattern``,
+            or ``""`` when the filter is off or the variant has no CI hop.
     """
 
     link_position: int | None
@@ -115,6 +137,7 @@ class CorrelationPathVariant:
     hops: tuple[str, ...]
     pattern: str
     ci_variables: tuple[str, ...]
+    medium_predicate: str = ""
 
 
 def correlation_path_variants(
@@ -138,14 +161,17 @@ def correlation_path_variants(
     depth = max(1, int(max_depth))
     ci_rel = "|".join(correlation_ci_relationship_types())
     link_rel = _PHYSICAL_LINK_RELATIONSHIP_TYPE
+    filter_medium = get_polling_pipeline_settings().enable_connects_to_medium_filter
+    walk_name = "ci_rels" if filter_medium else ""
 
     variants: list[CorrelationPathVariant] = [
         CorrelationPathVariant(
             link_position=None,
             total_hops=depth,
             hops=(_CORRELATION_CI_HOP,),
-            pattern=f"(ci)-[:{ci_rel}*1..{depth}]->(parent:CI)",
+            pattern=f"(ci)-[{walk_name}:{ci_rel}*1..{depth}]->(parent:CI)",
             ci_variables=("ci", "parent"),
+            medium_predicate=_without_tunnels(walk_name) if filter_medium else "",
         )
     ]
 
@@ -159,12 +185,16 @@ def correlation_path_variants(
             names = ["ci", *[f"h{index}" for index in range(1, len(hops) + 1)]]
             names[-1] = "parent"
             parts = ["(ci)"]
+            hop_names: list[str] = []
             for index, hop in enumerate(hops, start=1):
                 target = names[index]
                 if hop == _CORRELATION_LINK_HOP:
                     parts.append(f"-[:{link_rel}]->(pl:PhysicalLink)<-[:{link_rel}]-({target}:CI)")
                 else:
-                    parts.append(f"-[:{ci_rel}]->({target}:CI)")
+                    hop_name = f"r{index}" if filter_medium else ""
+                    if hop_name:
+                        hop_names.append(hop_name)
+                    parts.append(f"-[{hop_name}:{ci_rel}]->({target}:CI)")
             variants.append(
                 CorrelationPathVariant(
                     link_position=link_position,
@@ -172,6 +202,9 @@ def correlation_path_variants(
                     hops=hops,
                     pattern="".join(parts),
                     ci_variables=tuple(names),
+                    medium_predicate=(
+                        _without_tunnels(f"[{', '.join(hop_names)}]") if hop_names else ""
+                    ),
                 )
             )
 
@@ -197,6 +230,12 @@ def _physical_link_correlation_enabled() -> bool:
     return get_polling_pipeline_settings().enable_physical_link_correlation
 
 
+def _where(*predicates: str) -> str:
+    """Render the non-empty predicates as one WHERE line, or nothing."""
+    present = [predicate for predicate in predicates if predicate]
+    return f"    WHERE {' AND '.join(present)}\n" if present else ""
+
+
 def _correlation_parent_branches(max_depth: int = CORRELATION_MAX_DEPTH) -> str:
     """Render the ``CALL { ... UNION ... }`` branches that yield parent CIs.
 
@@ -216,7 +255,7 @@ def _correlation_parent_branches(max_depth: int = CORRELATION_MAX_DEPTH) -> str:
             blocks.append(
                 "    WITH ci\n"
                 f"    MATCH {variant.pattern}\n"
-                + (f"    WHERE {not_itself}\n" if not_itself else "")
+                + _where(variant.medium_predicate, not_itself)
                 + "    RETURN parent, null AS link_id, null AS link_status"
             )
         else:
@@ -225,8 +264,7 @@ def _correlation_parent_branches(max_depth: int = CORRELATION_MAX_DEPTH) -> str:
             blocks.append(
                 "    WITH ci\n"
                 f"    MATCH {variant.pattern}\n"
-                "    WHERE pl.status IN $propagating_link_statuses"
-                + (f" AND {not_itself}\n" if not_itself else "\n")
+                + _where(_LINK_STATUS_GATE, variant.medium_predicate, not_itself)
                 + "    RETURN parent, pl.id AS link_id, pl.status AS link_status"
             )
     return "\n    UNION\n".join(blocks)
@@ -245,7 +283,8 @@ def _correlation_edge_branches(max_depth: int = CORRELATION_MAX_DEPTH) -> str:
             blocks.append(
                 "    WITH ci\n"
                 f"    MATCH path={variant.pattern}\n"
-                "    RETURN [rel IN relationships(path) | "
+                + _where(variant.medium_predicate)
+                + "    RETURN [rel IN relationships(path) | "
                 "[startNode(rel).id, endNode(rel).id]] AS edges"
             )
             continue
@@ -256,8 +295,8 @@ def _correlation_edge_branches(max_depth: int = CORRELATION_MAX_DEPTH) -> str:
         blocks.append(
             "    WITH ci\n"
             f"    MATCH {variant.pattern}\n"
-            "    WHERE pl.status IN $propagating_link_statuses\n"
-            f"    RETURN [{edges}] AS edges"
+            + _where(_LINK_STATUS_GATE, variant.medium_predicate)
+            + f"    RETURN [{edges}] AS edges"
         )
     return "\n    UNION\n".join(blocks)
 
@@ -1046,7 +1085,7 @@ def find_open_parent_event(ci_id: str, max_depth: int = 3) -> dict[str, Any] | N
         result = session.run(
             query,
             ci_id=ci_id,
-            propagating_link_statuses=propagating_physical_link_statuses(),
+            **correlation_traversal_params(),
         ).single()
 
         if not result:
@@ -1121,7 +1160,7 @@ def build_open_parent_index(
                picked.link_status AS link_status
         """,
         pairs=[{"ci_id": ci_id, "metric_id": metric_id} for ci_id, metric_id in pairs],
-        propagating_link_statuses=propagating_physical_link_statuses(),
+        **correlation_traversal_params(),
     )
 
     index: dict[tuple[str, str], dict[str, Any]] = {}
@@ -1172,7 +1211,7 @@ def get_topology_relations(session, ci_ids: set[str]) -> dict[str, set[str]]:
                         edge[1] AS parent_ci_id
         """,
         ci_ids=safe_ci_ids,
-        propagating_link_statuses=propagating_physical_link_statuses(),
+        **correlation_traversal_params(),
     )
 
     relations: dict[str, set[str]] = {}
