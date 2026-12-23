@@ -4,8 +4,10 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from config import EventPruneSettings
 from database import get_db
 from fastapi import HTTPException
+from services.correlation_propagation_contract import PHYSICAL_LINK_DOWN_EVENT_TYPE
 from services.snmp_service import run_diagnostic
 
 logger = logging.getLogger(__name__)
@@ -1274,6 +1276,13 @@ def add_event_comment(event_id: str, user: str, message: str) -> dict[str, str]:
 
 
 def prune_recovered_events(user: str) -> dict[str, Any]:
+    """Close every unacknowledged Event the prune policy considers finished.
+
+    Two rules share one statement: ``RECOVERED`` Events, and ``OPEN``
+    ``physical_link_down`` Events older than ``EVENT_PRUNE_STALE_AFTER_SECONDS``
+    (#539). A link recovery never closes the latter, so this age rule is their
+    only automatic exit. A missing ``created_at`` compares as null and is kept.
+    """
     driver = get_db()
     with driver.session() as session:
         result = (
@@ -1282,10 +1291,16 @@ def prune_recovered_events(user: str) -> dict[str, Any]:
             MATCH (e:Event)
             WHERE e.status = 'RECOVERED'
               AND (e.ack IS NULL OR e.ack = false)
+               OR (e.status = 'OPEN'
+              AND e.event_type = $down_event_type
+              AND (e.ack IS NULL OR e.ack = false)
+              AND e.created_at < datetime() - duration({seconds: $stale_after_seconds}))
             SET e.status = 'CLOSED', e.closed_at = datetime(), e.closed_by = $user
             RETURN count(e) as closed_count
         """,
                 user=user,
+                down_event_type=PHYSICAL_LINK_DOWN_EVENT_TYPE,
+                stale_after_seconds=EventPruneSettings.from_env().stale_after_seconds,
             ).single()
             or {"closed_count": 0}
         )

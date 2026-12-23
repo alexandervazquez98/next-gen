@@ -5,6 +5,7 @@ Operational runbook for the auto-prune scheduler and the one-shot `Event.created
 ## What it does
 
 - **Auto-prune scheduler** ticks every `EVENT_PRUNE_INTERVAL_SECONDS` (default 3600s) on the backend's in-process APScheduler (`backup_scheduler`). It closes `RECOVERED` events that have been waiting longer than `EVENT_PRUNE_STALE_AFTER_SECONDS` (default 3600s) and that have no operator acknowledgement.
+- **Stale link outages (#539)**: the same prune also closes `OPEN`, unacknowledged `physical_link_down` events whose `created_at` is older than `EVENT_PRUNE_STALE_AFTER_SECONDS`. A link returning to `UP` never closes them. Acknowledge the event to keep it open. The manual `POST /api/events/prune` applies the same rule; the SSE "Clean recovered" action does not.
 - **Cursor hardening** in `event_batch_pruner` paginates past `created_at = NULL` rows using a composite `(created_at, id)` cursor. Without the one-shot backfill below, the cursor still works on legacy NULL rows, but the audit trail and any downstream analytics that rely on `created_at` lose accuracy.
 - **ICMP-latency writer** no longer creates a fresh `Event` row on every DOWN→OK→DOWN cycle. It reuses the existing `RECOVERED` row from the previous cycle and writes `created_at` on every CREATE, so the cursor stays bounded going forward.
 
