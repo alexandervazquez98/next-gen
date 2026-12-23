@@ -19,6 +19,11 @@ from datetime import UTC, datetime
 from typing import Any
 
 from database import get_db
+from services.correlation_propagation_contract import (
+    PHYSICAL_LINK_DOWN_EVENT_SEVERITY,
+    PHYSICAL_LINK_DOWN_EVENT_TYPE,
+)
+from services.event_lock import POLL_COLLECTOR_ID
 
 # Field set returned to callers. Keeps the projection explicit so the wire
 # shape stays stable even when the underlying node gains optional fields.
@@ -329,6 +334,79 @@ class PhysicalLinkRepo:
         result = self._run(query, **params)
         row = result.single() if hasattr(result, "single") else result
         return self._record(row)
+
+    # ── transition_to_down (feat-539 / T6) ──────────────────────────────────
+
+    def transition_to_down(self, link_id: str) -> dict[str, Any] | None:
+        """Atomically flip an ``UP`` link to ``DOWN`` and write its outage Event.
+
+        The status change and the ``physical_link_down`` Event share one Cypher
+        statement, so either both commit or neither does.
+
+        Neo4j is read-committed, so the statement takes the link's write lock
+        (the throwaway ``_transition_lock`` property) BEFORE it checks the
+        status. A concurrent run waits for that lock, then reads ``DOWN`` and
+        writes nothing: one transition yields at most one Event.
+
+        The Event is hosted by endpoint A only; endpoint B is listed in
+        ``affected_ci_ids``. If the endpoint A CI no longer exists the link
+        still goes ``DOWN``, but no unattached Event is created.
+
+        Returns the updated row plus ``event_id`` (``None`` without a host), or
+        ``None`` when nothing changed: the id is unknown, the link was not
+        ``UP``, or another run won the transition.
+        """
+        query = """
+        MATCH (pl:PhysicalLink {id: $link_id})
+        SET pl._transition_lock = true
+        REMOVE pl._transition_lock
+        WITH pl
+        WHERE pl.status = 'UP'
+        SET pl.status = 'DOWN'
+        WITH pl, randomUUID() AS event_id
+        OPTIONAL MATCH (host:CI {id: pl.endpoints[0]})
+        FOREACH (_ IN CASE WHEN host IS NULL THEN [] ELSE [1] END |
+            CREATE (created:Event {
+                id: event_id,
+                ci_id: host.id,
+                event_type: $event_type,
+                status: 'OPEN',
+                severity: $severity,
+                message: 'PhysicalLink ' + pl.id + ' is DOWN: '
+                    + pl.endpoints[0] + ' <-> ' + pl.endpoints[1],
+                created_at: datetime(),
+                last_seen: datetime(),
+                ack: false,
+                correlation_type: 'ROOT',
+                root_cause_ci_id: pl.id,
+                affected_ci_ids: pl.endpoints,
+                affected_ci_count: size(pl.endpoints),
+                poll_collector_id: $poll_collector_id
+            })
+            CREATE (host)-[:HAS_EVENT]->(created)
+        )
+        RETURN
+            pl.id AS id,
+            pl.type AS type,
+            pl.endpoints AS endpoints,
+            pl.status AS status,
+            pl.capacity_gbps AS capacity_gbps,
+            pl.install_date AS install_date,
+            CASE WHEN host IS NULL THEN null ELSE event_id END AS event_id
+        """
+        result = self._run(
+            query,
+            link_id=link_id,
+            event_type=PHYSICAL_LINK_DOWN_EVENT_TYPE,
+            severity=PHYSICAL_LINK_DOWN_EVENT_SEVERITY,
+            poll_collector_id=POLL_COLLECTOR_ID,
+        )
+        row = result.single()
+        record = self._record(row)
+        if record is None:
+            return None
+        record["event_id"] = row["event_id"]
+        return record
 
     # ── find_active_links (feat-443 slice 4/4) ──────────────────────────────
 

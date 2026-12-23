@@ -158,6 +158,17 @@ DEGRADED_PROPAGATED_REASON: Final = "PHYSICAL_LINK_UNKNOWN"
 
 
 # ---------------------------------------------------------------------------
+# PhysicalLink DOWN event vocabulary (feat-539 / T6)
+# ---------------------------------------------------------------------------
+
+#: ``event_type`` of the descendant Event decision 3 generates.
+PHYSICAL_LINK_DOWN_EVENT_TYPE: Final = "physical_link_down"
+
+#: Severity of that Event: a link outage is an unambiguous operator signal.
+PHYSICAL_LINK_DOWN_EVENT_SEVERITY: Final = "CRITICAL"
+
+
+# ---------------------------------------------------------------------------
 # Relationship set registry (used by PR2 / PR3 / PR4 to align traversals)
 # ---------------------------------------------------------------------------
 

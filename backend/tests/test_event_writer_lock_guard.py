@@ -128,6 +128,7 @@ PROTECTED_EVENT_WRITERS = {
 
 EXEMPT_EVENT_EMITTERS = {
     "engines/cli_worker.py": "CLI_POLL_ALERT operational health emitter, not polling triplet deduplication",
+    "repositories/physical_link_repo.py": "PhysicalLink UP->DOWN outage emitter, not polling triplet deduplication: the Event is written in the same Cypher statement that compares and flips the link status under the link node's Neo4j write lock, so concurrent runs create at most one Event",
     "services/backup_service.py": "SYSTEM/BACKUP administrative status emitter, not metric polling deduplication",
     "scripts/correlation_traversal_benchmark.py": "Latency measurement tool: it seeds throwaway Event nodes under its own unique run prefix and removes exactly those nodes, so it never produces a polling event and never participates in event deduplication",
 }
