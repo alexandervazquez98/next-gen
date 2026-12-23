@@ -186,7 +186,10 @@ def run_once(
 
 
 def _persist_status(repo: PhysicalLinkRepo, link: dict[str, Any], derived: str) -> bool:
-    """Write the derived status; return ``False`` when another run already did.
+    """Write the derived status; return ``False`` when nothing was written.
+
+    Every write is conditional on the status this pass read, so a change an
+    operator made in the meantime is kept.
 
     An observed ``UP -> DOWN`` goes through the atomic transition that also
     writes the ``physical_link_down`` Event (#539), but only while the rollout
@@ -203,8 +206,7 @@ def _persist_status(repo: PhysicalLinkRepo, link: dict[str, Any], derived: str) 
         and get_polling_pipeline_settings().enable_physical_link_correlation
     ):
         return repo.transition_to_down(link["id"]) is not None
-    repo.update_status(link["id"], derived, down_by_polling=derived == "DOWN")
-    return True
+    return repo.set_derived_status(link["id"], derived, expected_status=link["status"])
 
 
 def _collect_endpoint_samples(
