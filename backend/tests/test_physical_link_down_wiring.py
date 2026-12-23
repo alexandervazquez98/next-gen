@@ -6,7 +6,7 @@ extension and the operator feed for ``physical_link_down`` Events.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -32,8 +32,10 @@ def run_bridge(monkeypatch):
         repo.transition_to_down.return_value = (
             {"id": "pl-1", "status": "DOWN", "event_id": "evt-1"} if won else None
         )
+        repo.recover_from_polling_down.return_value = won
         monkeypatch.setattr(bridge, "get_physical_link_repo", lambda driver=None: repo)
         monkeypatch.setattr(bridge.metric_repo, "get_metric_window", lambda *_args: [])
+        monkeypatch.setattr(bridge.metric_repo, "get_latest_sample_time", lambda *_args: None)
         monkeypatch.setattr(bridge, "derive_status", lambda *_args, **_kwargs: derived)
         return repo, bridge.run_once(SETTINGS, driver=None, now=NOW)
 
@@ -62,7 +64,7 @@ def test_rollout_flag_off_keeps_the_plain_status_write(run_bridge, monkeypatch):
     repo, stats = run_bridge("UP", "DOWN")
 
     repo.transition_to_down.assert_not_called()
-    repo.update_status.assert_called_once_with("pl-1", "DOWN")
+    repo.update_status.assert_called_once_with("pl-1", "DOWN", down_by_polling=True)
     assert stats["status_changes"] == 1
 
 
@@ -74,7 +76,107 @@ def test_other_changes_never_write_a_down_event(run_bridge, current, derived):
     repo, _ = run_bridge(current, derived)
 
     repo.transition_to_down.assert_not_called()
-    repo.update_status.assert_called_once_with("pl-1", derived)
+    repo.update_status.assert_called_once_with("pl-1", derived, down_by_polling=derived == "DOWN")
+
+
+@pytest.mark.parametrize(
+    ("age_a", "age_b", "expected"),
+    [
+        (1801, 1801, "DOWN"),
+        (80_000, 3600, "DOWN"),
+        (10, 3600, "UP"),
+        (3600, None, "UNKNOWN"),
+        (90_000, 3600, "UNKNOWN"),
+    ],
+)
+def test_bridge_tells_stale_endpoints_from_silent_ones(monkeypatch, age_a, age_b, expected):
+    """Before the fix a stale sample was never read, so DOWN was unreachable."""
+    ages = {"ci-a": age_a, "ci-b": age_b}
+    times = {ci: None if s is None else NOW - timedelta(seconds=s) for ci, s in ages.items()}
+
+    def window(ci_id, _metric_id, start, end):
+        t = times[ci_id]
+        return [{"time": t, "value": 1.0}] if t is not None and start <= t <= end else []
+
+    monkeypatch.setattr(bridge.metric_repo, "get_metric_window", window)
+
+    def latest(ci_id, metric_id, start, end):
+        rows = window(ci_id, metric_id, start, end)
+        return rows[-1]["time"] if rows else None
+
+    monkeypatch.setattr(bridge.metric_repo, "get_latest_sample_time", latest)
+    link = {"id": "pl-1", "endpoints": ["ci-a", "ci-b"], "capacity_gbps": 1.0}
+
+    samples = bridge._collect_endpoint_samples(
+        link, NOW - timedelta(seconds=1800), NOW, bridge.metric_repo
+    )
+
+    assert bridge.derive_status(link, samples, now=NOW, stale_after_seconds=1800) == expected
+
+
+def test_polling_down_link_recovers_to_up(run_bridge):
+    repo, stats = run_bridge("DOWN", "UP")
+
+    repo.recover_from_polling_down.assert_called_once_with("pl-1")
+    repo.update_status.assert_not_called()
+    assert stats["status_changes"] == 1
+
+
+def test_operator_down_written_meanwhile_is_not_counted_as_recovery(run_bridge):
+    repo, stats = run_bridge("DOWN", "UP", won=False)
+
+    repo.update_status.assert_not_called()
+    assert stats["status_changes"] == 0
+
+
+@pytest.mark.parametrize("derived", ["UNKNOWN", "PLANNED"])
+def test_polling_down_link_stays_down_without_fresh_samples(run_bridge, derived):
+    repo, stats = run_bridge("DOWN", derived)
+
+    repo.recover_from_polling_down.assert_not_called()
+    repo.update_status.assert_not_called()
+    assert stats["status_changes"] == 0
+
+
+def _repo_statement(driver, call) -> tuple[str, dict]:
+    from repositories.physical_link_repo import PhysicalLinkRepo
+
+    call(PhysicalLinkRepo(driver=driver))
+    (captured,) = driver.mock_session.queries
+    return " ".join(captured["query"].split()), captured["params"]
+
+
+def test_recovery_locks_checks_ownership_and_leaves_events_alone(mock_neo4j_driver):
+    query, params = _repo_statement(
+        mock_neo4j_driver, lambda repo: repo.recover_from_polling_down("pl-1")
+    )
+
+    assert query == (
+        "MATCH (pl:PhysicalLink {id: $link_id}) SET pl._transition_lock = true"
+        " REMOVE pl._transition_lock WITH pl"
+        " WHERE pl.status = 'DOWN' AND pl.down_by_polling = true"
+        " SET pl.status = 'UP' REMOVE pl.down_by_polling RETURN pl.id AS id"
+    )
+    assert params == {"link_id": "pl-1"}
+
+
+def test_operator_status_write_clears_the_polling_mark(mock_neo4j_driver):
+    query, params = _repo_statement(
+        mock_neo4j_driver, lambda repo: repo.update_status("pl-1", "DOWN")
+    )
+
+    assert "pl.down_by_polling = CASE WHEN $down_by_polling THEN true ELSE null END" in query
+    assert params["down_by_polling"] is False
+
+
+def test_bridge_selects_only_down_links_it_marked_itself(mock_neo4j_driver):
+    query, params = _repo_statement(mock_neo4j_driver, lambda repo: repo.find_active_links())
+
+    assert (
+        "WHERE pl.status IN $active_statuses"
+        " OR (pl.status = 'DOWN' AND pl.down_by_polling = true) RETURN"
+    ) in query
+    assert "DOWN" not in params["active_statuses"]
 
 
 def test_later_up_write_never_touches_events(mock_neo4j_driver):

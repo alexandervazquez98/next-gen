@@ -166,6 +166,36 @@ def get_metric_window(
         db.close()
 
 
+def get_latest_sample_time(
+    node_id: str, metric_id: str, start: datetime, end: datetime
+) -> datetime | None:
+    """Return the newest ``metric_values`` time in ``[start, end]``.
+
+    The PhysicalLink bridge uses it to tell a stale endpoint (it reported once
+    and stopped) from a silent one (it never reported). ``None`` when there is
+    no sample in the range. ``start`` is mandatory: for a metric the node never
+    reported, an open-ended search reads the node's whole history.
+    """
+    from postgres_db import SessionLocal
+
+    db = SessionLocal()
+    try:
+        row = (
+            db.query(MetricValue.time)
+            .filter(
+                MetricValue.node_id == node_id,
+                MetricValue.metric_id == metric_id,
+                MetricValue.time >= start,
+                MetricValue.time <= end,
+            )
+            .order_by(MetricValue.time.desc())
+            .first()
+        )
+        return row[0] if row else None
+    finally:
+        db.close()
+
+
 def get_latest_metrics(db: Session, node_id: str) -> dict[str, Any]:
     # This is expensive in standard SQL without strict constraints or specialized index usage (Latest LKT).
     # For now, we simple query.
