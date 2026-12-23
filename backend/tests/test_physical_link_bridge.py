@@ -190,6 +190,7 @@ class TestRunOnceStampsFreshLinks:
             return list(sample_responses.get(node_id, []))
 
         monkeypatch.setattr(metric_repo, "get_metric_window", fake_get_metric_window)
+        monkeypatch.setattr(metric_repo, "get_latest_sample_time", lambda *a, **k: None)
 
         stats = run_once(
             settings=type(
@@ -237,6 +238,7 @@ class TestRunOncePreservesPreviousTimestamp:
         )
 
         monkeypatch.setattr(metric_repo, "get_metric_window", lambda *a, **k: [])
+        monkeypatch.setattr(metric_repo, "get_latest_sample_time", lambda *a, **k: None)
 
         run_once(
             settings=type(

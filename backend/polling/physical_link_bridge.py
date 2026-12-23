@@ -26,6 +26,8 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
+from config import PhysicalLinkPollingSettings, get_polling_pipeline_settings
+from database import get_db
 from repositories import metric_repo
 from repositories.physical_link_repo import (
     PhysicalLinkRepo,
@@ -34,6 +36,10 @@ from repositories.physical_link_repo import (
 from services.physical_link_polling_state import derive_status
 
 logger = logging.getLogger(__name__)
+
+#: How far before the freshness window a stale endpoint is still recognised. An
+#: endpoint quiet for longer counts as silent, so its link becomes ``UNKNOWN``.
+STALE_LOOKBACK = timedelta(hours=24)
 
 
 class _SettingsLike(Protocol):
@@ -53,6 +59,16 @@ def _now_default() -> datetime:
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
+
+
+def run_scheduled() -> dict[str, int]:
+    """Zero-argument APScheduler entry point.
+
+    ``run_once`` takes its settings and driver explicitly so tests can inject
+    them. The scheduler calls its job without arguments, so this wrapper
+    resolves both on every tick.
+    """
+    return run_once(PhysicalLinkPollingSettings.from_env(), get_db())
 
 
 def run_once(
@@ -143,8 +159,7 @@ def run_once(
                 now=current,
                 stale_after_seconds=stale_after_seconds,
             )
-            if derived != link.get("status"):
-                repo.update_status(link_id, derived)
+            if derived != link.get("status") and _persist_status(repo, link, derived):
                 stats["status_changes"] += 1
                 logger.info(
                     "PhysicalLink polling bridge: link_id=%s status %s -> %s",
@@ -168,6 +183,28 @@ def run_once(
         stats["errors"],
     )
     return stats
+
+
+def _persist_status(repo: PhysicalLinkRepo, link: dict[str, Any], derived: str) -> bool:
+    """Write the derived status; return ``False`` when another run already did.
+
+    An observed ``UP -> DOWN`` goes through the atomic transition that also
+    writes the ``physical_link_down`` Event (#539), but only while the rollout
+    flag is on. Every other change is a plain status write without an Event.
+
+    A link the bridge itself set ``DOWN`` only leaves that state for ``UP``:
+    missing or aged-out samples are not evidence of a recovery.
+    """
+    if link.get("status") == "DOWN":
+        return derived == "UP" and repo.recover_from_polling_down(link["id"])
+    if (
+        derived == "DOWN"
+        and link.get("status") == "UP"
+        and get_polling_pipeline_settings().enable_physical_link_correlation
+    ):
+        return repo.transition_to_down(link["id"]) is not None
+    repo.update_status(link["id"], derived, down_by_polling=derived == "DOWN")
+    return True
 
 
 def _collect_endpoint_samples(
@@ -197,6 +234,16 @@ def _collect_endpoint_samples(
                     continue
                 if max_seen is None or t > max_seen:
                     max_seen = t
+        if max_seen is None:
+            # Nothing inside the window: look further back, otherwise a stale
+            # endpoint is indistinguishable from one that never reported.
+            older = [
+                metric_repo_module.get_latest_sample_time(
+                    ci_id, metric_id, window_start - STALE_LOOKBACK, window_start
+                )
+                for metric_id in ("ifInOctets", "ifOutOctets")
+            ]
+            max_seen = max((t for t in older if t is not None), default=None)
         ci_data["max_sample_at"] = max_seen
         per_endpoint[ci_id] = ci_data
     return per_endpoint

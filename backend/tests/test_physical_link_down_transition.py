@@ -124,9 +124,9 @@ def test_statement_targets_only_the_requested_link_and_writes_the_full_event(cap
     assert "last_seen: datetime()" in body
     assert "correlation_type: 'ROOT'" in body
     assert "poll_collector_id: $poll_collector_id" in body
-    assert re.findall(r"SET (pl\.[^ ]+ = [^ ]+)(,?)", query) == [
-        ("pl._transition_lock = true", ""),
-        ("pl.status = 'DOWN'", ""),
+    assert re.findall(r"SET (pl\..+?) (?:REMOVE|WITH)", query) == [
+        "pl._transition_lock = true",
+        "pl.status = 'DOWN', pl.down_by_polling = true",
     ]
 
 

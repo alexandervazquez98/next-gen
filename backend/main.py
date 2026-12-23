@@ -1254,10 +1254,10 @@ def _register_physical_link_polling_bridge_job() -> bool:
 
     # Lazy import mirrors ``_register_metric_retention_job`` so the
     # bridge module stays off the hot startup path until opted in.
-    from polling.physical_link_bridge import run_once
+    from polling.physical_link_bridge import run_scheduled
 
     backup_scheduler.add_job(
-        run_once,
+        run_scheduled,
         trigger=IntervalTrigger(seconds=_PHYSICAL_LINK_POLLING_INTERVAL_SECONDS),
         id="physical_link_polling_bridge",
         name="PhysicalLink Polling Bridge",

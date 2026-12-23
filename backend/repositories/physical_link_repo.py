@@ -312,8 +312,14 @@ class PhysicalLinkRepo:
 
     # ── update_status ───────────────────────────────────────────────────────
 
-    def update_status(self, link_id: str, status: str) -> dict[str, Any] | None:
+    def update_status(
+        self, link_id: str, status: str, *, down_by_polling: bool = False
+    ) -> dict[str, Any] | None:
         """Set the ``status`` field on the matching PhysicalLink row.
+
+        ``down_by_polling`` marks a ``DOWN`` the polling bridge derived, so the
+        bridge may later recover it. Any other write clears the mark, which
+        keeps an operator's ``DOWN`` under the operator's control.
 
         Returns the refreshed row, or ``None`` when the id is unknown so the
         service layer can map that to HTTP 404.
@@ -321,7 +327,8 @@ class PhysicalLinkRepo:
         query = """
         MATCH (pl:PhysicalLink)
         WHERE pl.id = $link_id
-        SET pl.status = $status
+        SET pl.status = $status,
+            pl.down_by_polling = CASE WHEN $down_by_polling THEN true ELSE null END
         RETURN
             pl.id AS id,
             pl.type AS type,
@@ -330,7 +337,7 @@ class PhysicalLinkRepo:
             pl.capacity_gbps AS capacity_gbps,
             pl.install_date AS install_date
         """
-        params = {"link_id": link_id, "status": status}
+        params = {"link_id": link_id, "status": status, "down_by_polling": down_by_polling}
         result = self._run(query, **params)
         row = result.single() if hasattr(result, "single") else result
         return self._record(row)
@@ -362,7 +369,7 @@ class PhysicalLinkRepo:
         REMOVE pl._transition_lock
         WITH pl
         WHERE pl.status = 'UP'
-        SET pl.status = 'DOWN'
+        SET pl.status = 'DOWN', pl.down_by_polling = true
         WITH pl, randomUUID() AS event_id
         OPTIONAL MATCH (host:CI {id: pl.endpoints[0]})
         FOREACH (_ IN CASE WHEN host IS NULL THEN [] ELSE [1] END |
@@ -408,6 +415,27 @@ class PhysicalLinkRepo:
         record["event_id"] = row["event_id"]
         return record
 
+    # ── recover_from_polling_down (feat-539 / T7) ───────────────────────────
+
+    def recover_from_polling_down(self, link_id: str) -> bool:
+        """Return a link to ``UP`` only if the bridge itself set it ``DOWN``.
+
+        The write lock is taken before the check, as in ``transition_to_down``,
+        so an operator ``DOWN`` written meanwhile is never overwritten. Events
+        are left alone: a later ``UP`` does not close the outage Event.
+        """
+        query = """
+        MATCH (pl:PhysicalLink {id: $link_id})
+        SET pl._transition_lock = true
+        REMOVE pl._transition_lock
+        WITH pl
+        WHERE pl.status = 'DOWN' AND pl.down_by_polling = true
+        SET pl.status = 'UP'
+        REMOVE pl.down_by_polling
+        RETURN pl.id AS id
+        """
+        return self._run(query, link_id=link_id).single() is not None
+
     # ── find_active_links (feat-443 slice 4/4) ──────────────────────────────
 
     # Statuses the polling bridge considers "active". Excludes explicit
@@ -417,11 +445,11 @@ class PhysicalLinkRepo:
 
     def find_active_links(self, driver: Any | None = None) -> list[dict[str, Any]]:
         """Return all ``:PhysicalLink`` rows whose status is in
-        ``{UP, UNKNOWN, PLANNED}``.
+        ``{UP, UNKNOWN, PLANNED}``, plus those the bridge itself set ``DOWN``.
 
         Used by ``polling.physical_link_bridge.run_once`` to drive
-        ``last_polled_at`` cache writes. ``DOWN`` is filtered at the
-        Cypher level so the bridge never overwrites an operator outage.
+        ``last_polled_at`` cache writes. An operator ``DOWN`` is filtered at
+        the Cypher level so the bridge never overwrites it.
 
         ``driver`` is accepted so the bridge can pass its scheduler-owned
         driver directly. The repo's stored driver is used when ``None``.
@@ -434,6 +462,7 @@ class PhysicalLinkRepo:
         query = """
         MATCH (pl:PhysicalLink)
         WHERE pl.status IN $active_statuses
+           OR (pl.status = 'DOWN' AND pl.down_by_polling = true)
         RETURN
             pl.id AS id,
             pl.type AS type,

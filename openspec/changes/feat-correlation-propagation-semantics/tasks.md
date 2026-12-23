@@ -131,15 +131,15 @@ Implements REQ-CORR-PROP-3 and the host half of REQ-CORR-PROP-11. Out of scope f
 
 Completes REQ-CORR-PROP-11 and REQ-CORR-PROP-13. Out of scope for PR1 and for the T1 documentation reconciliation.
 
-- [ ] 9.1 RED test in `backend/tests/test_physical_link_bridge.py`: the bridge creates the `physical_link_down` Event on the observed UP→DOWN transition
-- [ ] 9.2 RED test: a later `UP` does not automatically recover, close, or pre-emptively close the `physical_link_down` Event
-- [ ] 9.3 RED test in `backend/tests/test_event_service_smoke.py` (or the matching pruner test module): the **unmodified** event-pruner does not close an OPEN `physical_link_down` Event — it closes `RECOVERED` events only — so this RED drives the pruner extension
-- [ ] 9.4 RED test: the extended pruner closes an OPEN, unacknowledged `physical_link_down` Event whose age exceeds `EVENT_PRUNE_STALE_AFTER_SECONDS` (existing default 3600 seconds), recording `status = CLOSED`, `closed_at`, and `closed_by = system-prune` (or the configured pruner actor)
-- [ ] 9.5 RED test: the extended pruner leaves an acknowledged `physical_link_down` Event OPEN, and leaves an OPEN, unacknowledged Event younger than the threshold OPEN
-- [ ] 9.6 RED test: the operator event feed shows the `physical_link_down` Event once, with both endpoints listed as affected
-- [ ] 9.7 Implement: wire the DOWN Event into `backend/polling/physical_link_bridge.py`
-- [ ] 9.8 Implement: extend the existing event-pruner so it closes an OPEN, unacknowledged `physical_link_down` Event older than `EVENT_PRUNE_STALE_AFTER_SECONDS` (existing default 3600 seconds), recording `status = CLOSED`, `closed_at`, and `closed_by`
-- [ ] 9.9 Implement: wire `FEATURE_CMDB_CORRELATION_PHYSICAL_LINK_PROPAGATION_ENABLED` default off; flip to `true` only after the whole chain lands and CI is green
+- [x] 9.1 RED test in `backend/tests/test_physical_link_bridge.py`: the bridge creates the `physical_link_down` Event on the observed UP→DOWN transition
+- [x] 9.2 RED test: a later `UP` does not automatically recover, close, or pre-emptively close the `physical_link_down` Event
+- [x] 9.3 RED test in `backend/tests/test_event_service_smoke.py` (or the matching pruner test module): the **unmodified** event-pruner does not close an OPEN `physical_link_down` Event — it closes `RECOVERED` events only — so this RED drives the pruner extension
+- [x] 9.4 RED test: the extended pruner closes an OPEN, unacknowledged `physical_link_down` Event whose age exceeds `EVENT_PRUNE_STALE_AFTER_SECONDS` (existing default 3600 seconds), recording `status = CLOSED`, `closed_at`, and `closed_by = system-prune` (or the configured pruner actor)
+- [x] 9.5 RED test: the extended pruner leaves an acknowledged `physical_link_down` Event OPEN, and leaves an OPEN, unacknowledged Event younger than the threshold OPEN
+- [x] 9.6 RED test: the operator event feed shows the `physical_link_down` Event once, with both endpoints listed as affected
+- [x] 9.7 Implement: wire the DOWN Event into `backend/polling/physical_link_bridge.py`
+- [x] 9.8 Implement: extend the existing event-pruner so it closes an OPEN, unacknowledged `physical_link_down` Event older than `EVENT_PRUNE_STALE_AFTER_SECONDS` (existing default 3600 seconds), recording `status = CLOSED`, `closed_at`, and `closed_by`
+- [x] 9.9 Implement: wire `FEATURE_CMDB_CORRELATION_PHYSICAL_LINK_PROPAGATION_ENABLED` default off; flip to `true` only after the whole chain lands and CI is green
 - [ ] 9.10 GREEN: focused tests; full backend suite green; PR1 contract tests still green
 
 ## Phase 10: PR3 (deferred — chained follow-up)
